@@ -1,0 +1,253 @@
+"use client";
+
+import React, { useCallback, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Package,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  ShoppingBag,
+  Trash2,
+} from "lucide-react";
+import {
+  deleteProduct,
+  getMyProducts,
+  submitProductForReview,
+} from "@/services/product.service";
+import { useAsyncData } from "@/lib/use-async-data";
+
+export default function SellerProductsPage() {
+  const [search, setSearch] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const fetchMyProducts = useCallback(() => getMyProducts(), []);
+  const { data: products, error, loading, refetch } = useAsyncData(
+    fetchMyProducts,
+    "seller-my-products"
+  );
+
+  const filtered = (products ?? []).filter((p) => {
+    const q = search.trim().toLowerCase();
+    return (
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      (p.brand?.toLowerCase().includes(q) ?? false)
+    );
+  });
+
+  const handleSubmitReview = async (productId: string) => {
+    setNotice(null);
+    setActionError(null);
+    setBusyId(productId);
+    try {
+      await submitProductForReview(productId);
+      setNotice("Product submitted for admin review.");
+      refetch();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not submit for review."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (productId: string) => {
+    setNotice(null);
+    setActionError(null);
+    setBusyId(productId);
+    try {
+      await deleteProduct(productId);
+      setNotice("Product deleted.");
+      refetch();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not delete product."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="flex flex-col gap-4 rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-zinc-950">
+            My Products
+          </h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            Create, submit for approval, and manage inventory for your store.
+          </p>
+        </div>
+
+        <Link
+          href="/seller/products/create"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
+        >
+          <Plus className="h-4 w-4 text-amber-400" />
+          Add Product
+        </Link>
+      </div>
+
+      <div className="flex items-center rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-xs">
+        <div className="relative w-full sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search products by name or brand..."
+            aria-label="Search products"
+            className="h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {notice && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {notice}
+        </div>
+      )}
+      {actionError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+          {actionError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-20 animate-pulse rounded-2xl border border-zinc-200 bg-white"
+            />
+          ))}
+        </div>
+      ) : error ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-12 text-center">
+          <AlertCircle className="h-6 w-6 text-rose-600" />
+          <p className="mt-2 text-sm font-semibold text-zinc-950">{error}</p>
+          <button
+            type="button"
+            onClick={refetch}
+            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <Package className="h-6 w-6" />
+          </div>
+          <h3 className="mt-4 text-base font-semibold text-zinc-950">
+            No products found
+          </h3>
+          <p className="mt-1 max-w-sm text-xs leading-relaxed text-zinc-500">
+            Add your first product listing to start selling on ShopForYou.
+          </p>
+          <Link
+            href="/seller/products/create"
+            className="mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
+          >
+            <Plus className="h-4 w-4 text-amber-400" />
+            Create First Product
+          </Link>
+        </div>
+      ) : (
+        <ul className="divide-y divide-zinc-200/80 rounded-2xl border border-zinc-200/80 bg-white px-5 shadow-xs">
+          {filtered.map((product) => {
+            const firstVariant = product.variants[0];
+            const totalStock = product.variants.reduce(
+              (sum, v) => sum + v.stock,
+              0
+            );
+
+            return (
+              <li
+                key={product._id}
+                className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-100">
+                    {product.images[0] ? (
+                      <Image
+                        src={product.images[0]}
+                        alt={product.name}
+                        width={48}
+                        height={48}
+                        unoptimized
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <ShoppingBag className="h-5 w-5 text-zinc-400" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-zinc-950">
+                        {product.name}
+                      </p>
+                      {product.status && (
+                        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-700">
+                          {product.status.replace(/_/g, " ")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-zinc-500">
+                      {product.variants.length} variant(s) · Stock: {totalStock}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                  {firstVariant && (
+                    <span className="mr-2 text-sm font-bold text-zinc-950">
+                      ${(firstVariant.discountPrice ?? firstVariant.price).toFixed(2)}
+                    </span>
+                  )}
+                  {(!product.status || product.status === "draft") && (
+                    <button
+                      type="button"
+                      disabled={busyId === product._id}
+                      onClick={() => handleSubmitReview(product._id)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                    >
+                      <Send className="h-3 w-3" />
+                      Submit
+                    </button>
+                  )}
+                  <Link
+                    href={`/products/${product._id}`}
+                    className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+                  >
+                    Preview
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={busyId === product._id}
+                    onClick={() => handleDelete(product._id)}
+                    aria-label={`Delete ${product.name}`}
+                    className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

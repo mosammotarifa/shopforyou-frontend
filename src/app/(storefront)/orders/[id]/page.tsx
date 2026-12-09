@@ -1,0 +1,323 @@
+"use client";
+
+import React, { useCallback, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  CreditCard,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+  XCircle,
+} from "lucide-react";
+import { cancelMyOrder, getOrderDetails } from "@/services/order.service";
+import { getMyPayments, initiatePayment } from "@/services/payment.service";
+import { requestRefund } from "@/services/refund.service";
+import { useAsyncData } from "@/lib/use-async-data";
+
+export default function OrderDetailPage() {
+  const { id } = useParams<{ id: string }>();
+
+  const fetchOrderBundle = useCallback(async () => {
+    const [order, payments] = await Promise.all([
+      getOrderDetails(id),
+      getMyPayments().catch(() => []),
+    ]);
+    const matchingPayment = payments.find((p) => p.orderId === order._id) ?? null;
+    return { order, matchingPayment };
+  }, [id]);
+
+  const { data, error, loading, refetch } = useAsyncData(
+    fetchOrderBundle,
+    `order:${id}`
+  );
+
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [showRefundForm, setShowRefundForm] = useState(false);
+  const [refundReason, setRefundReason] = useState("");
+  const [refundDescription, setRefundDescription] = useState("");
+
+  const order = data?.order;
+  const payment = data?.matchingPayment;
+
+  const handleCancelOrder = async () => {
+    if (!order) return;
+    setActionError(null);
+    setActionNotice(null);
+    setActionBusy(true);
+    try {
+      await cancelMyOrder(order._id);
+      setActionNotice("Order cancelled successfully.");
+      refetch();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not cancel order."
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handlePayNow = async () => {
+    if (!order) return;
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      const result = await initiatePayment({ orderId: order._id });
+      if (result.paymentUrl) {
+        if (!/^https?:\/\//i.test(result.paymentUrl)) {
+          throw new Error("Invalid payment redirect URL received.");
+        }
+        window.location.href = result.paymentUrl;
+      } else {
+        setActionNotice(`Payment initiated: ${result.paymentId}`);
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not initiate payment."
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRequestRefund = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!order || !refundReason.trim()) return;
+    setActionError(null);
+    setActionNotice(null);
+    setActionBusy(true);
+    try {
+      await requestRefund({
+        orderId: order._id,
+        reason: refundReason.trim(),
+        description: refundDescription.trim() || undefined,
+      });
+      setShowRefundForm(false);
+      setRefundReason("");
+      setRefundDescription("");
+      setActionNotice("Refund request submitted.");
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not submit refund request."
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+      <Link
+        href="/orders"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-950"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Back to My Orders
+      </Link>
+
+      {loading ? (
+        <div className="mt-6 h-72 animate-pulse rounded-3xl bg-white border border-zinc-200" />
+      ) : error || !order ? (
+        <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-rose-200 bg-rose-50/70 px-6 py-16 text-center">
+          <AlertCircle className="h-6 w-6 text-rose-600" />
+          <p className="mt-3 text-sm font-semibold text-zinc-950">
+            {error || "Order not found."}
+          </p>
+          <button
+            type="button"
+            onClick={refetch}
+            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </div>
+      ) : (
+        <div className="mt-6 rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs sm:p-8 space-y-6">
+          <div className="flex flex-col gap-3 border-b border-zinc-100 pb-6 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                Status: {order.status}
+              </span>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-zinc-950">
+                Order #{order.orderNumber}
+              </h1>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Placed on {new Date(order.createdAt).toLocaleString()}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {order.status === "pending" && (
+                <>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={handlePayNow}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    <CreditCard className="h-3.5 w-3.5" />
+                    Pay Now
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={handleCancelOrder}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rose-200 px-4 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Cancel Order
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowRefundForm((prev) => !prev)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Request Refund
+              </button>
+            </div>
+          </div>
+
+          {actionNotice && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {actionNotice}
+            </div>
+          )}
+          {actionError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+              {actionError}
+            </div>
+          )}
+
+          {showRefundForm && (
+            <form
+              onSubmit={handleRequestRefund}
+              className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4"
+            >
+              <h2 className="text-sm font-semibold text-zinc-950">
+                Request a Refund
+              </h2>
+              <input
+                type="text"
+                required
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                placeholder="Reason (e.g., Damaged item, wrong size)"
+                className="h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm"
+              />
+              <textarea
+                rows={2}
+                value={refundDescription}
+                onChange={(e) => setRefundDescription(e.target.value)}
+                placeholder="Additional details (optional)"
+                className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-sm"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRefundForm(false)}
+                  className="h-9 rounded-full border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionBusy}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-4 text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {actionBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Submit Request
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Line Items */}
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">
+              Items ({order.items.length})
+            </h2>
+            <ul className="mt-3 divide-y divide-zinc-100 rounded-2xl border border-zinc-200/80 px-4">
+              {order.items.map((item, idx) => (
+                <li
+                  key={`${item.productId}-${item.variantId}-${idx}`}
+                  className="flex items-center justify-between gap-4 py-3.5 text-sm"
+                >
+                  <div>
+                    <Link
+                      href={`/products/${item.productId}`}
+                      className="font-semibold text-zinc-950 hover:text-indigo-600"
+                    >
+                      {item.productName}
+                    </Link>
+                    <p className="text-xs text-zinc-500">
+                      Qty: {item.quantity} × ${item.price.toFixed(2)}
+                    </p>
+                  </div>
+                  <span className="font-bold text-zinc-950">
+                    ${item.total.toFixed(2)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Totals & Payment */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-2 text-xs">
+              <p className="font-semibold uppercase tracking-wider text-zinc-500">
+                Payment Summary
+              </p>
+              {payment ? (
+                <>
+                  <p className="text-zinc-800">
+                    Status:{" "}
+                    <span className="font-semibold uppercase">
+                      {payment.status}
+                    </span>
+                  </p>
+                  <p className="text-zinc-600">
+                    Method: {payment.paymentMethod} · Tx:{" "}
+                    <span className="font-mono">{payment.transactionId}</span>
+                  </p>
+                </>
+              ) : (
+                <p className="text-zinc-500">No payment record found yet.</p>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-1.5 text-sm">
+              <div className="flex justify-between text-zinc-600">
+                <span>Subtotal</span>
+                <span>${order.subtotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-zinc-600">
+                <span>Discount</span>
+                <span>-${order.discount.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-zinc-600">
+                <span>Shipping</span>
+                <span>${order.shippingCost.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between border-t border-zinc-200 pt-2 font-bold text-zinc-950">
+                <span>Total</span>
+                <span>${order.total.toFixed(2)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
