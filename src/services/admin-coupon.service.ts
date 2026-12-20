@@ -1,81 +1,50 @@
+import { apiRequest } from "@/lib/api";
 import type {
   AdminCouponFilters,
   AdminCouponsResponse,
+  CouponActionResponse,
   CreateCouponInput,
   UpdateCouponInput,
-  CouponActionResponse,
 } from "@/types/admin-coupon.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const getApiUrl = () => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-  return API_URL;
-};
-
-export const getAllCoupons = async (
+export const getAllCoupons = (
   filters: AdminCouponFilters = {},
 ): Promise<AdminCouponsResponse> => {
   const params = new URLSearchParams();
-
   if (filters.page) params.set("page", String(filters.page));
   if (filters.limit) params.set("limit", String(filters.limit));
+  const query = params.toString();
 
-  const response = await fetch(
-    `${getApiUrl()}/api/admin/coupons?${params.toString()}`,
-    { credentials: "include", cache: "no-store" },
+  return apiRequest<AdminCouponsResponse>(
+    query ? `/admin/coupons?${query}` : "/admin/coupons",
+    {
+      method: "GET",
+      fallbackError: "Failed to fetch coupons",
+    },
   );
-
-  if (!response.ok) throw new Error("Failed to fetch coupons");
-
-  return response.json() as Promise<AdminCouponsResponse>;
 };
 
-export const createCoupon = async (
+export const createCoupon = (
   data: CreateCouponInput,
-): Promise<CouponActionResponse> => {
-  const response = await fetch(`${getApiUrl()}/api/admin/coupons`, {
+): Promise<CouponActionResponse> =>
+  apiRequest<CouponActionResponse>("/admin/coupons", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    cache: "no-store",
-    body: JSON.stringify(data),
+    body: data,
+    fallbackError: "Failed to create coupon",
   });
 
-  if (!response.ok) throw new Error("Failed to create coupon");
-
-  return response.json() as Promise<CouponActionResponse>;
-};
-
-export const updateCoupon = async (
+export const updateCoupon = (
   id: string,
   data: UpdateCouponInput,
-): Promise<CouponActionResponse> => {
-  const response = await fetch(`${getApiUrl()}/api/admin/coupons/${id}`, {
+): Promise<CouponActionResponse> =>
+  apiRequest<CouponActionResponse>(`/admin/coupons/${id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    cache: "no-store",
-    body: JSON.stringify(data),
+    body: data,
+    fallbackError: "Failed to update coupon",
   });
 
-  if (!response.ok) throw new Error("Failed to update coupon");
-
-  return response.json() as Promise<CouponActionResponse>;
-};
-
-export const deleteCoupon = async (
-  id: string,
-): Promise<CouponActionResponse> => {
-  const response = await fetch(`${getApiUrl()}/api/admin/coupons/${id}`, {
+export const deleteCoupon = (id: string): Promise<CouponActionResponse> =>
+  apiRequest<CouponActionResponse>(`/admin/coupons/${id}`, {
     method: "DELETE",
-    credentials: "include",
-    cache: "no-store",
+    fallbackError: "Failed to delete coupon",
   });
-
-  if (!response.ok) throw new Error("Failed to delete coupon");
-
-  return response.json() as Promise<CouponActionResponse>;
-};

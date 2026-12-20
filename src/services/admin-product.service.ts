@@ -1,58 +1,30 @@
+import { apiRequest } from "@/lib/api";
 import type {
+  AdminProductActionResponse,
   PendingProductsResponse,
   RejectProductInput,
-  AdminProductActionResponse,
 } from "@/types/admin-product.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const adminProductRequest = async <T>(
-  endpoint: string,
-  options: RequestInit = {},
-): Promise<T> => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-
-  const response = await fetch(`${API_URL}/api/admin/products${endpoint}`, {
-    ...options,
-    credentials: "include",
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
+export const getPendingProducts = (): Promise<PendingProductsResponse> =>
+  apiRequest<PendingProductsResponse>("/admin/products", {
+    method: "GET",
+    fallbackError: "Admin product request failed",
   });
 
-  const result: T = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      (result as { message?: string }).message ||
-        "Admin product request failed",
-    );
-  }
-
-  return result;
-};
-
-export const getPendingProducts = () =>
-  adminProductRequest<PendingProductsResponse>("");
-
-export const approveProduct = (productId: string) =>
-  adminProductRequest<AdminProductActionResponse>(
-    `/${productId}/approve`,
-    { method: "PATCH" },
-  );
+export const approveProduct = (
+  productId: string,
+): Promise<AdminProductActionResponse> =>
+  apiRequest<AdminProductActionResponse>(`/admin/products/${productId}/approve`, {
+    method: "PATCH",
+    fallbackError: "Failed to approve product",
+  });
 
 export const rejectProduct = (
   productId: string,
   data: RejectProductInput,
-) =>
-  adminProductRequest<AdminProductActionResponse>(
-    `/${productId}/reject`,
-    {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    },
-  );
+): Promise<AdminProductActionResponse> =>
+  apiRequest<AdminProductActionResponse>(`/admin/products/${productId}/reject`, {
+    method: "PATCH",
+    body: data,
+    fallbackError: "Failed to reject product",
+  });

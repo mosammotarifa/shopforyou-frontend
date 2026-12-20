@@ -1,3 +1,4 @@
+import { apiRequest } from "@/lib/api";
 import type {
   Order,
   OrderFilters,
@@ -5,24 +6,9 @@ import type {
   OrdersResponse,
 } from "@/types/order.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const getAuthOptions = () => ({
-  credentials: "include" as RequestCredentials,
-  cache: "no-store" as RequestCache,
-});
-
-const checkAPI = () => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-};
-
 export const getMyOrders = async (
   filters: OrderFilters = {},
 ): Promise<OrdersResponse["data"]> => {
-  checkAPI();
-
   const params = new URLSearchParams();
 
   Object.entries(filters).forEach(([key, value]) => {
@@ -31,59 +17,28 @@ export const getMyOrders = async (
     }
   });
 
-  const response = await fetch(
-    `${API_URL}/api/orders?${params.toString()}`,
+  const query = params.toString();
+  const result = await apiRequest<OrdersResponse>(
+    query ? `/orders?${query}` : "/orders",
     {
       method: "GET",
-      ...getAuthOptions(),
+      fallbackError: "Failed to fetch orders",
     },
   );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch orders");
-  }
-
-  const result = (await response.json()) as OrdersResponse;
-
   return result.data;
 };
 
-export const getOrderDetails = async (
-  orderId: string,
-): Promise<Order> => {
-  checkAPI();
-
-  const response = await fetch(
-    `${API_URL}/api/orders/${orderId}`,
-    {
-      method: "GET",
-      ...getAuthOptions(),
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch order details");
-  }
-
-  const result = (await response.json()) as OrderResponse;
-
+export const getOrderDetails = async (orderId: string): Promise<Order> => {
+  const result = await apiRequest<OrderResponse>(`/orders/${orderId}`, {
+    method: "GET",
+    fallbackError: "Failed to fetch order details",
+  });
   return result.data;
 };
 
-export const cancelMyOrder = async (
-  orderId: string,
-): Promise<void> => {
-  checkAPI();
-
-  const response = await fetch(
-    `${API_URL}/api/orders/${orderId}/cancel`,
-    {
-      method: "PATCH",
-      ...getAuthOptions(),
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed to cancel order");
-  }
+export const cancelMyOrder = async (orderId: string): Promise<void> => {
+  await apiRequest<{ success: boolean }>(`/orders/${orderId}/cancel`, {
+    method: "PATCH",
+    fallbackError: "Failed to cancel order",
+  });
 };

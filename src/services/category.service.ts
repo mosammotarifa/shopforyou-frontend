@@ -1,25 +1,47 @@
+import { apiRequest } from "@/lib/api";
 import type {
   Category,
+  CategoryActionResponse,
   CategoryResponse,
+  CreateCategoryInput,
+  UpdateCategoryInput,
 } from "@/types/category.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
 export const getCategories = async (): Promise<Category[]> => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-
-  const response = await fetch(`${API_URL}/api/categories`, {
+  const result = await apiRequest<CategoryResponse>("/categories", {
     method: "GET",
-    cache: "no-store",
+    includeCredentials: false,
+    fallbackError: "Failed to fetch categories",
   });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch categories");
-  }
-
-  const result = (await response.json()) as CategoryResponse;
-
   return result.data;
+};
+
+export const createCategory = async (
+  input: CreateCategoryInput,
+): Promise<Category> => {
+  const result = await apiRequest<CategoryActionResponse>("/categories", {
+    method: "POST",
+    body: input,
+    fallbackError: "Failed to create category",
+  });
+  return result.data;
+};
+
+export const updateCategory = async (
+  id: string,
+  input: UpdateCategoryInput,
+): Promise<Category> => {
+  const result = await apiRequest<CategoryActionResponse>(`/categories/${id}`, {
+    method: "PATCH",
+    body: input,
+    fallbackError: "Failed to update category",
+  });
+  return result.data;
+};
+
+export const deleteCategory = async (id: string): Promise<void> => {
+  await apiRequest<{ success: boolean }>(`/categories/${id}`, {
+    method: "DELETE",
+    fallbackError: "Failed to delete category",
+  });
 };

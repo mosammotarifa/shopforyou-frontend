@@ -4,14 +4,13 @@ import React, { useCallback, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowRight,
   Heart,
   Loader2,
-  RefreshCw,
   ShoppingBag,
   Trash2,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getWishlist, removeFromWishlist } from "@/services/wishlist.service";
 import { getProducts } from "@/services/product.service";
 import type { Product } from "@/types/product.types";
@@ -81,18 +80,16 @@ export default function WishlistPage() {
           ))}
         </div>
       ) : error ? (
-        <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-rose-200 bg-rose-50/70 px-6 py-16 text-center">
-          <AlertCircle className="h-6 w-6 text-rose-600" />
-          <p className="mt-3 text-sm font-semibold text-zinc-950">{error}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<Heart className="h-5 w-5 text-indigo-600" />}
+          title="Your wishlist isn&apos;t loaded yet"
+          description="Saved favorites will appear here once your wishlist data is ready."
+          onRetry={refetch}
+          actionHref="/products"
+          actionLabel="Browse Products"
+          rounded="3xl"
+          className="mt-8"
+        />
       ) : items.length === 0 ? (
         <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-dashed border-zinc-300 bg-white px-6 py-20 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">

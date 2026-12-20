@@ -11,13 +11,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  AlertCircle,
+  ArrowRight,
   Check,
   ChevronLeft,
   ChevronRight,
   Heart,
   Package,
-  RefreshCw,
   RotateCcw,
   Search,
   ShoppingBag,
@@ -26,6 +25,8 @@ import {
   Tag,
   X,
 } from "lucide-react";
+import { useSession } from "@/lib/auth-client";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getCategories } from "@/services/category.service";
 import { getProducts } from "@/services/product.service";
 import type { Category } from "@/types/category.types";
@@ -56,6 +57,8 @@ function getPrimaryVariant(product: Product): ProductVariant | undefined {
 }
 
 function ProductsListingContent() {
+  const { data: session } = useSession();
+  const isAdmin = (session?.user?.role as string | undefined) === "admin";
   const searchParams = useSearchParams();
   const initialCategoryId = searchParams.get("categoryId") ?? "";
   const initialSearch = searchParams.get("search") ?? "";
@@ -529,23 +532,15 @@ function ProductsListingContent() {
               ))}
             </div>
           ) : error ? (
-            <div className="flex flex-col items-center justify-center rounded-3xl border border-rose-200 bg-rose-50/70 px-6 py-16 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-rose-600 shadow-xs">
-                <AlertCircle className="h-6 w-6" />
-              </div>
-              <h2 className="mt-4 text-base font-semibold text-zinc-950">
-                Could not load products
-              </h2>
-              <p className="mt-1 max-w-md text-xs text-zinc-600">{error}</p>
-              <button
-                type="button"
-                onClick={() => setReloadToken((t) => t + 1)}
-                className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Retry
-              </button>
-            </div>
+            <EmptyStateCard
+              icon={<Package className="h-5 w-5 text-indigo-600" />}
+              title="No products available right now"
+              description="Our product catalog will appear here once items are published. Try refreshing in a moment."
+              onRetry={() => setReloadToken((t) => t + 1)}
+              actionHref="/categories"
+              actionLabel="View Categories"
+              rounded="3xl"
+            />
           ) : products.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-zinc-300 bg-white px-6 py-20 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-500">
@@ -632,25 +627,27 @@ function ProductsListingContent() {
                           </span>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => toggleStoredWishlist(product._id)}
-                          aria-label={
-                            isWishlisted
-                              ? `Remove ${product.name} from wishlist`
-                              : `Add ${product.name} to wishlist`
-                          }
-                          aria-pressed={isWishlisted}
-                          className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-xs backdrop-blur-xs hover:bg-white transition-colors"
-                        >
-                          <Heart
-                            className={`h-4 w-4 ${
+                        {!isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => toggleStoredWishlist(product._id)}
+                            aria-label={
                               isWishlisted
-                                ? "fill-rose-500 text-rose-500"
-                                : "text-zinc-700"
-                            }`}
-                          />
-                        </button>
+                                ? `Remove ${product.name} from wishlist`
+                                : `Add ${product.name} to wishlist`
+                            }
+                            aria-pressed={isWishlisted}
+                            className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-xs backdrop-blur-xs hover:bg-white transition-colors"
+                          >
+                            <Heart
+                              className={`h-4 w-4 ${
+                                isWishlisted
+                                  ? "fill-rose-500 text-rose-500"
+                                  : "text-zinc-700"
+                              }`}
+                            />
+                          </button>
+                        )}
                       </div>
 
                       {/* 7. Name, Price, Rating, Add to Cart */}
@@ -698,31 +695,41 @@ function ProductsListingContent() {
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            disabled={!inStock || !primaryVariant}
-                            onClick={() =>
-                              primaryVariant &&
-                              handleAddToCart(product, primaryVariant)
-                            }
-                            className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                              isAdded
-                                ? "bg-emerald-600 text-white"
-                                : "bg-zinc-950 text-white hover:bg-zinc-800"
-                            }`}
-                          >
-                            {isAdded ? (
-                              <>
-                                <Check className="h-3.5 w-3.5" />
-                                Added
-                              </>
-                            ) : (
-                              <>
-                                <ShoppingBag className="h-3.5 w-3.5" />
-                                Add to Cart
-                              </>
-                            )}
-                          </button>
+                          {isAdmin ? (
+                            <Link
+                              href={`/products/${product._id}`}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition-colors"
+                            >
+                              View Details
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!inStock || !primaryVariant}
+                              onClick={() =>
+                                primaryVariant &&
+                                handleAddToCart(product, primaryVariant)
+                              }
+                              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                                isAdded
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-zinc-950 text-white hover:bg-zinc-800"
+                              }`}
+                            >
+                              {isAdded ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5" />
+                                  Added
+                                </>
+                              ) : (
+                                <>
+                                  <ShoppingBag className="h-3.5 w-3.5" />
+                                  Add to Cart
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </article>

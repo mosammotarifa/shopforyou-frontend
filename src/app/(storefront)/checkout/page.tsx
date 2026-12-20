@@ -16,6 +16,7 @@ import { applyCoupon } from "@/services/coupon.service";
 import { initiatePayment } from "@/services/payment.service";
 import type { AppliedCoupon } from "@/types/coupon.types";
 import { useAsyncData } from "@/lib/use-async-data";
+import { validateBangladeshPhone } from "@/lib/validation";
 
 export default function CheckoutPage() {
   const fetchCheckoutData = useCallback(async () => {
@@ -66,12 +67,19 @@ export default function CheckoutPage() {
 
   const handleSaveAddress = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSavingAddress(true);
     setPaymentError(null);
+
+    const phoneCheck = validateBangladeshPhone(phone);
+    if (!phoneCheck.valid) {
+      setPaymentError(phoneCheck.error || "Invalid Bangladesh phone number.");
+      return;
+    }
+
+    setSavingAddress(true);
     try {
       const created = await createAddress({
         fullName: fullName.trim(),
-        phone: phone.trim(),
+        phone: phoneCheck.normalized,
         addressLine: addressLine.trim(),
         city: city.trim(),
         postalCode: postalCode.trim(),
@@ -251,10 +259,11 @@ export default function CheckoutPage() {
                   />
                   <input
                     type="tel"
+                    inputMode="numeric"
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="Phone"
+                    placeholder="01712345678"
                     className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
                   />
                   <input
@@ -322,7 +331,7 @@ export default function CheckoutPage() {
                 type="text"
                 value={orderIdInput}
                 onChange={(e) => setOrderIdInput(e.target.value)}
-                placeholder="Enter order ID to pay via /api/payments/initiate"
+                placeholder="Enter your Order ID"
                 className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
               />
             </div>

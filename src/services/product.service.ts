@@ -1,3 +1,4 @@
+import { apiRequest } from "@/lib/api";
 import type {
   CreateProductInput,
   CreateProductVariantInput,
@@ -9,19 +10,9 @@ import type {
   UpdateProductVariantInput,
 } from "@/types/product.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const checkAPI = () => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-};
-
 export const getProducts = async (
   filters: ProductFilters = {},
 ): Promise<ProductResponse> => {
-  checkAPI();
-
   const params = new URLSearchParams();
 
   Object.entries(filters).forEach(([key, value]) => {
@@ -30,19 +21,12 @@ export const getProducts = async (
     }
   });
 
-  const response = await fetch(
-    `${API_URL}/api/products?${params.toString()}`,
-    {
-      method: "GET",
-      cache: "no-store",
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch products");
-  }
-
-  return (await response.json()) as ProductResponse;
+  const query = params.toString();
+  return apiRequest<ProductResponse>(query ? `/products?${query}` : "/products", {
+    method: "GET",
+    includeCredentials: false,
+    fallbackError: "Failed to fetch products",
+  });
 };
 
 const sellerRequest = async <T>(
@@ -50,31 +34,18 @@ const sellerRequest = async <T>(
   method: "GET" | "POST" | "PATCH" | "DELETE",
   body?: object,
 ): Promise<T> => {
-  checkAPI();
-
-  const response = await fetch(`${API_URL}/api/products${endpoint}`, {
+  const result = await apiRequest<{ data: T }>(`/products${endpoint}`, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    credentials: "include",
-    cache: "no-store",
-    body: body ? JSON.stringify(body) : undefined,
+    body,
+    fallbackError: "Product request failed",
   });
-
-  if (!response.ok) {
-    throw new Error("Product request failed");
-  }
-
-  const result = await response.json();
-
-  return result.data as T;
+  return result.data;
 };
 
 export const getMyProducts = (): Promise<Product[]> =>
   sellerRequest<Product[]>("/my-products", "GET");
 
-export const createProduct = (
-  input: CreateProductInput,
-): Promise<Product> =>
+export const createProduct = (input: CreateProductInput): Promise<Product> =>
   sellerRequest<Product>("", "POST", input);
 
 export const updateProduct = (
@@ -86,9 +57,7 @@ export const updateProduct = (
 export const deleteProduct = (productId: string): Promise<void> =>
   sellerRequest<void>(`/${productId}`, "DELETE");
 
-export const submitProductForReview = (
-  productId: string,
-): Promise<Product> =>
+export const submitProductForReview = (productId: string): Promise<Product> =>
   sellerRequest<Product>(`/${productId}/submit`, "PATCH");
 
 export const createProductVariant = (

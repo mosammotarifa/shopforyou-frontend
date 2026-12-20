@@ -3,13 +3,12 @@
 import React, { useCallback, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   CheckCircle2,
-  RefreshCw,
   Search,
   Store as StoreIcon,
   XCircle,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import {
   approveStore,
   getAllStores,
@@ -163,18 +162,13 @@ export default function AdminStoresPage() {
       {loading ? (
         <div className="h-48 animate-pulse rounded-2xl border border-zinc-200 bg-white" />
       ) : error ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-12 text-center">
-          <AlertCircle className="h-6 w-6 text-rose-600" />
-          <p className="mt-2 text-sm font-semibold text-zinc-950">{error}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<StoreIcon className="h-5 w-5 text-amber-600" />}
+          title="No seller stores loaded"
+          description="Registered vendor storefronts and pending store applications will appear here once available."
+          onRetry={refetch}
+          compact
+        />
       ) : stores.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center">
           <StoreIcon className="h-7 w-7 text-zinc-400" />

@@ -4,24 +4,28 @@ import React, { useCallback, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  AlertCircle,
   CheckCircle2,
   Package,
   Plus,
-  RefreshCw,
   Search,
   Send,
   ShoppingBag,
   Trash2,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import {
   deleteProduct,
   getMyProducts,
   submitProductForReview,
 } from "@/services/product.service";
-import { useAsyncData } from "@/lib/use-async-data";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useConfirm } from "@/hooks/useConfirm";
+import { useToast } from "@/hooks/useToast";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 export default function SellerProductsPage() {
+  const toast = useToast();
+  const confirmDelete = useConfirm<{ id: string; name: string }>();
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -49,28 +53,35 @@ export default function SellerProductsPage() {
     try {
       await submitProductForReview(productId);
       setNotice("Product submitted for admin review.");
+      toast.success("Product submitted for review");
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not submit for review."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Could not submit for review.";
+      setActionError(msg);
+      toast.error("Submit failed", msg);
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleDelete = async (productId: string) => {
+  const handleConfirmDelete = async () => {
+    const target = confirmDelete.target;
+    if (!target) return;
     setNotice(null);
     setActionError(null);
-    setBusyId(productId);
+    setBusyId(target.id);
     try {
-      await deleteProduct(productId);
+      await deleteProduct(target.id);
       setNotice("Product deleted.");
+      toast.success("Product deleted", target.name);
+      confirmDelete.closeConfirm();
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not delete product."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Could not delete product.";
+      setActionError(msg);
+      toast.error("Delete failed", msg);
     } finally {
       setBusyId(null);
     }
@@ -133,18 +144,15 @@ export default function SellerProductsPage() {
           ))}
         </div>
       ) : error ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-12 text-center">
-          <AlertCircle className="h-6 w-6 text-rose-600" />
-          <p className="mt-2 text-sm font-semibold text-zinc-950">{error}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<Package className="h-5 w-5 text-amber-600" />}
+          title="No seller products loaded yet"
+          description="Create your store and add your first product listing to see and manage your catalog here."
+          onRetry={refetch}
+          actionHref="/seller/products/create"
+          actionLabel="Add Product"
+          compact
+        />
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
@@ -236,7 +244,12 @@ export default function SellerProductsPage() {
                   <button
                     type="button"
                     disabled={busyId === product._id}
-                    onClick={() => handleDelete(product._id)}
+                    onClick={() =>
+                      confirmDelete.requestConfirm({
+                        id: product._id,
+                        name: product.name,
+                      })
+                    }
                     aria-label={`Delete ${product.name}`}
                     className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                   >
@@ -248,6 +261,16 @@ export default function SellerProductsPage() {
           })}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete.isOpen}
+        title="Delete product?"
+        description={`Are you sure you want to delete "${confirmDelete.target?.name ?? ""}"?`}
+        confirmLabel="Delete Product"
+        busy={Boolean(busyId)}
+        onConfirm={handleConfirmDelete}
+        onCancel={confirmDelete.closeConfirm}
+      />
     </div>
   );
 }

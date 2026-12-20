@@ -1,17 +1,12 @@
+import { apiRequest } from "@/lib/api";
 import type {
   SellerCommissionFilters,
   SellerCommissionsResponse,
 } from "@/types/seller-commission.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
 export const getMyCommissions = async (
   filters: SellerCommissionFilters = {},
 ): Promise<SellerCommissionsResponse["data"]> => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-
   const params = new URLSearchParams();
 
   Object.entries(filters).forEach(([key, value]) => {
@@ -20,20 +15,13 @@ export const getMyCommissions = async (
     }
   });
 
-  const response = await fetch(
-    `${API_URL}/api/seller/commissions?${params.toString()}`,
+  const query = params.toString();
+  const result = await apiRequest<SellerCommissionsResponse>(
+    query ? `/seller/commissions?${query}` : "/seller/commissions",
     {
       method: "GET",
-      credentials: "include",
-      cache: "no-store",
+      fallbackError: "Failed to fetch seller commissions",
     },
   );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch seller commissions");
-  }
-
-  const result = (await response.json()) as SellerCommissionsResponse;
-
   return result.data;
 };

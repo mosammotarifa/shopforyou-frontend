@@ -16,7 +16,9 @@ import {
 import { getCart } from "@/services/cart.service";
 import { applyCoupon } from "@/services/coupon.service";
 import type { AppliedCoupon } from "@/types/coupon.types";
+import { useSession } from "@/lib/auth-client";
 import { useAsyncData } from "@/lib/use-async-data";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import {
   getServerCartSnapshot,
   readStoredCart,
@@ -26,6 +28,8 @@ import {
 } from "@/lib/catalog";
 
 export default function CartPage() {
+  const { data: session } = useSession();
+  const isAdmin = (session?.user?.role as string | undefined) === "admin";
   const fetchCart = useCallback(() => getCart().catch(() => null), []);
   const { data: remoteCart, loading } = useAsyncData(fetchCart, "cart");
 
@@ -76,6 +80,21 @@ export default function CartPage() {
   };
 
   const hasItems = useRemoteCart || localItems.length > 0;
+
+  if (isAdmin) {
+    return (
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6 lg:px-8">
+        <EmptyStateCard
+          icon={<ShoppingBag className="h-5 w-5 text-emerald-600" />}
+          title="Shopping bag is disabled for administrators"
+          description="Administrator accounts manage stores, products, and platform operations and cannot place customer orders."
+          actionHref="/admin/dashboard"
+          actionLabel="Go to Admin Dashboard"
+          rounded="3xl"
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 lg:px-8">

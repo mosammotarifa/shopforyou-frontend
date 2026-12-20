@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ChevronDown,
+  CreditCard,
   Heart,
   LayoutDashboard,
   LogOut,
@@ -17,6 +18,7 @@ import {
   Sparkles,
   Store,
   User,
+  UserCircle,
   X,
 } from "lucide-react";
 import { signOut, useSession } from "@/lib/auth-client";
@@ -59,8 +61,10 @@ const ROLE_CONFIG: Record<ResolvedRole, RoleUiConfig> = {
     dashboardLabel: "My Account",
     extraNavLink: { label: "Orders", href: "/orders" },
     menuItems: [
+      { label: "My Profile", href: "/account/profile", icon: UserCircle },
       { label: "Account Overview", href: "/account", icon: User },
       { label: "My Orders", href: "/orders", icon: Package },
+      { label: "My Payments", href: "/payments", icon: CreditCard },
       { label: "Wishlist", href: "/wishlist", icon: Heart },
       { label: "Saved Addresses", href: "/account/addresses", icon: MapPin },
     ],
@@ -73,6 +77,7 @@ const ROLE_CONFIG: Record<ResolvedRole, RoleUiConfig> = {
     dashboardLabel: "Seller Hub",
     extraNavLink: { label: "Seller Hub", href: "/seller/dashboard" },
     menuItems: [
+      { label: "My Profile", href: "/seller/profile", icon: UserCircle },
       {
         label: "Seller Dashboard",
         href: "/seller/dashboard",
@@ -91,6 +96,7 @@ const ROLE_CONFIG: Record<ResolvedRole, RoleUiConfig> = {
     dashboardLabel: "Admin Console",
     extraNavLink: { label: "Admin Console", href: "/admin/dashboard" },
     menuItems: [
+      { label: "My Profile", href: "/admin/profile", icon: UserCircle },
       {
         label: "Admin Dashboard",
         href: "/admin/dashboard",
@@ -98,7 +104,7 @@ const ROLE_CONFIG: Record<ResolvedRole, RoleUiConfig> = {
       },
       { label: "Pending Products", href: "/admin/products", icon: Package },
       { label: "Manage Stores", href: "/admin/stores", icon: Store },
-      { label: "Customer Account", href: "/account", icon: User },
+      { label: "Manage Users", href: "/admin/users", icon: User },
     ],
   },
 };
@@ -193,6 +199,7 @@ export default function Navbar() {
   const firstName = displayName.split(" ")[0];
   const userInitial = displayName.charAt(0).toUpperCase();
   const role = resolveRole(session?.user?.role);
+  const isAdmin = Boolean(session && role === "admin");
   const roleUi = ROLE_CONFIG[role];
 
   const navLinks = session
@@ -302,23 +309,25 @@ export default function Navbar() {
               <Search className="h-4.5 w-4.5" />
             </button>
 
-            <Link
-              href="/cart"
-              aria-label="Shopping bag"
-              className="inline-flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-zinc-800 hover:bg-zinc-100 transition-colors"
-            >
-              <ShoppingBag className="h-4.5 w-4.5 text-zinc-800" />
-              <span className="hidden sm:inline">Bag</span>
-              <span
-                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold transition-colors ${
-                  bagCount > 0
-                    ? "bg-zinc-950 text-white"
-                    : "bg-zinc-200/80 text-zinc-700"
-                }`}
+            {!isAdmin && (
+              <Link
+                href="/cart"
+                aria-label="Shopping bag"
+                className="inline-flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-zinc-800 hover:bg-zinc-100 transition-colors"
               >
-                {bagCount}
-              </span>
-            </Link>
+                <ShoppingBag className="h-4.5 w-4.5 text-zinc-800" />
+                <span className="hidden sm:inline">Bag</span>
+                <span
+                  className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold transition-colors ${
+                    bagCount > 0
+                      ? "bg-zinc-950 text-white"
+                      : "bg-zinc-200/80 text-zinc-700"
+                  }`}
+                >
+                  {bagCount}
+                </span>
+              </Link>
+            )}
 
             <span
               className="hidden sm:block h-5 w-px bg-zinc-200"

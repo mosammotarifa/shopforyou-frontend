@@ -1,3 +1,4 @@
+import { apiRequest } from "@/lib/api";
 import type {
   AdminStoreActionResponse,
   AdminStoreFilters,
@@ -5,76 +6,34 @@ import type {
   RejectStoreInput,
 } from "@/types/admin-store.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const checkAPI = () => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-};
-
-export const getAllStores = async (
+export const getAllStores = (
   filters: AdminStoreFilters = {},
 ): Promise<AdminStoresResponse> => {
-  checkAPI();
-
   const params = new URLSearchParams();
+  if (filters.status) params.set("status", filters.status);
+  const query = params.toString();
 
-  if (filters.status) {
-    params.set("status", filters.status);
-  }
-
-  const response = await fetch(
-    `${API_URL}/api/admin/stores?${params.toString()}`,
-    { credentials: "include", cache: "no-store" },
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch stores");
-  }
-
-  return response.json() as Promise<AdminStoresResponse>;
-};
-
-export const approveStore = async (
-  id: string,
-): Promise<AdminStoreActionResponse> => {
-  checkAPI();
-
-  const response = await fetch(
-    `${API_URL}/api/admin/stores/${id}/approve`,
+  return apiRequest<AdminStoresResponse>(
+    query ? `/admin/stores?${query}` : "/admin/stores",
     {
-      method: "PATCH",
-      credentials: "include",
+      method: "GET",
+      fallbackError: "Failed to fetch stores",
     },
   );
-
-  if (!response.ok) {
-    throw new Error("Failed to approve store");
-  }
-
-  return response.json() as Promise<AdminStoreActionResponse>;
 };
 
-export const rejectStore = async (
+export const approveStore = (id: string): Promise<AdminStoreActionResponse> =>
+  apiRequest<AdminStoreActionResponse>(`/admin/stores/${id}/approve`, {
+    method: "PATCH",
+    fallbackError: "Failed to approve store",
+  });
+
+export const rejectStore = (
   id: string,
   data: RejectStoreInput,
-): Promise<AdminStoreActionResponse> => {
-  checkAPI();
-
-  const response = await fetch(
-    `${API_URL}/api/admin/stores/${id}/reject`,
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(data),
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed to reject store");
-  }
-
-  return response.json() as Promise<AdminStoreActionResponse>;
-};
+): Promise<AdminStoreActionResponse> =>
+  apiRequest<AdminStoreActionResponse>(`/admin/stores/${id}/reject`, {
+    method: "PATCH",
+    body: data,
+    fallbackError: "Failed to reject store",
+  });

@@ -4,19 +4,21 @@ import React, { useCallback, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  AlertCircle,
   ArrowLeft,
   CheckCircle2,
   CreditCard,
   Loader2,
-  RefreshCw,
   RotateCcw,
   XCircle,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { cancelMyOrder, getOrderDetails } from "@/services/order.service";
 import { getMyPayments, initiatePayment } from "@/services/payment.service";
 import { requestRefund } from "@/services/refund.service";
-import { useAsyncData } from "@/lib/use-async-data";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useConfirm } from "@/hooks/useConfirm";
+import { useToast } from "@/hooks/useToast";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -35,6 +37,8 @@ export default function OrderDetailPage() {
     `order:${id}`
   );
 
+  const toast = useToast();
+  const confirmCancel = useConfirm<string>();
   const [actionBusy, setActionBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -53,11 +57,13 @@ export default function OrderDetailPage() {
     try {
       await cancelMyOrder(order._id);
       setActionNotice("Order cancelled successfully.");
+      toast.success("Order cancelled");
+      confirmCancel.closeConfirm();
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not cancel order."
-      );
+      const msg = err instanceof Error ? err.message : "Could not cancel order.";
+      setActionError(msg);
+      toast.error("Cancel failed", msg);
     } finally {
       setActionBusy(false);
     }
@@ -102,10 +108,12 @@ export default function OrderDetailPage() {
       setRefundReason("");
       setRefundDescription("");
       setActionNotice("Refund request submitted.");
+      toast.success("Refund request submitted");
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not submit refund request."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Could not submit refund request.";
+      setActionError(msg);
+      toast.error("Refund request failed", msg);
     } finally {
       setActionBusy(false);
     }
@@ -124,20 +132,15 @@ export default function OrderDetailPage() {
       {loading ? (
         <div className="mt-6 h-72 animate-pulse rounded-3xl bg-white border border-zinc-200" />
       ) : error || !order ? (
-        <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-rose-200 bg-rose-50/70 px-6 py-16 text-center">
-          <AlertCircle className="h-6 w-6 text-rose-600" />
-          <p className="mt-3 text-sm font-semibold text-zinc-950">
-            {error || "Order not found."}
-          </p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          title="Order details aren&apos;t available"
+          description="This order may not exist or couldn&apos;t be retrieved right now. Try refreshing or return to your orders."
+          onRetry={refetch}
+          actionHref="/orders"
+          actionLabel="View My Orders"
+          rounded="3xl"
+          className="mt-6"
+        />
       ) : (
         <div className="mt-6 rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs sm:p-8 space-y-6">
           <div className="flex flex-col gap-3 border-b border-zinc-100 pb-6 sm:flex-row sm:items-center sm:justify-between">
@@ -168,7 +171,7 @@ export default function OrderDetailPage() {
                   <button
                     type="button"
                     disabled={actionBusy}
-                    onClick={handleCancelOrder}
+                    onClick={() => confirmCancel.requestConfirm(order._id)}
                     className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rose-200 px-4 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                   >
                     <XCircle className="h-3.5 w-3.5" />
@@ -316,7 +319,16 @@ export default function OrderDetailPage() {
               </div>
             </div>
           </div>
-        </div>
+        <ConfirmDialog
+          open={confirmCancel.isOpen}
+          title="Cancel this order?"
+          description={`Are you sure you want to cancel Order #${order.orderNumber}?`}
+          confirmLabel="Yes, Cancel Order"
+          busy={actionBusy}
+          onConfirm={handleCancelOrder}
+          onCancel={confirmCancel.closeConfirm}
+        />
+      </div>
       )}
     </main>
   );

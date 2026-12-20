@@ -1,3 +1,4 @@
+import { apiRequest } from "@/lib/api";
 import type {
   CreateReviewInput,
   RatingSummary,
@@ -7,66 +8,41 @@ import type {
   ReviewsResponse,
 } from "@/types/review.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const checkAPI = () => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-};
-
 export const getProductReviews = async (
   productId: string,
 ): Promise<Review[]> => {
-  checkAPI();
-
-  const response = await fetch(
-    `${API_URL}/api/reviews/product/${productId}`,
-    { cache: "no-store" },
+  const result = await apiRequest<ReviewsResponse>(
+    `/reviews/product/${productId}`,
+    {
+      method: "GET",
+      includeCredentials: false,
+      fallbackError: "Failed to fetch product reviews",
+    },
   );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch product reviews");
-  }
-
-  const result = (await response.json()) as ReviewsResponse;
   return result.data;
 };
 
 export const getProductRatingSummary = async (
   productId: string,
 ): Promise<RatingSummary> => {
-  checkAPI();
-
-  const response = await fetch(
-    `${API_URL}/api/reviews/product/${productId}/summary`,
-    { cache: "no-store" },
+  const result = await apiRequest<RatingSummaryResponse>(
+    `/reviews/product/${productId}/summary`,
+    {
+      method: "GET",
+      includeCredentials: false,
+      fallbackError: "Failed to fetch product rating summary",
+    },
   );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch product rating summary");
-  }
-
-  const result = (await response.json()) as RatingSummaryResponse;
   return result.data;
 };
 
 export const createReview = async (
   review: CreateReviewInput,
 ): Promise<Review> => {
-  checkAPI();
-
-  const response = await fetch(`${API_URL}/api/reviews`, {
+  const result = await apiRequest<ReviewResponse>("/reviews", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(review),
+    body: review,
+    fallbackError: "Failed to create review",
   });
-
-  if (!response.ok) {
-    throw new Error("Failed to create review");
-  }
-
-  const result = (await response.json()) as ReviewResponse;
   return result.data;
 };

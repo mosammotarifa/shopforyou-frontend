@@ -2,12 +2,11 @@
 
 import React, { useCallback, useState } from "react";
 import {
-  AlertCircle,
   ChevronLeft,
   ChevronRight,
-  RefreshCw,
   Truck,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getAllShipments } from "@/services/admin-shipment.service";
 import type { ShipmentStatus } from "@/types/shipment.types";
 import { useAsyncData } from "@/lib/use-async-data";
@@ -76,18 +75,13 @@ export default function AdminShipmentsPage() {
       {loading ? (
         <div className="h-48 animate-pulse rounded-2xl bg-white border border-zinc-200" />
       ) : error ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-12 text-center">
-          <AlertCircle className="h-6 w-6 text-rose-600" />
-          <p className="mt-2 text-sm font-semibold text-zinc-950">{error}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<Truck className="h-5 w-5 text-indigo-600" />}
+          title="No shipment records loaded"
+          description="Dispatched seller shipments and carrier tracking numbers will appear here once available."
+          onRetry={refetch}
+          compact
+        />
       ) : shipments.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center">
           <Truck className="h-7 w-7 text-zinc-400" />

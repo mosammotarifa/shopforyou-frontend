@@ -1,3 +1,4 @@
+import { apiRequest } from "@/lib/api";
 import type {
   AdminReviewActionResponse,
   AdminReviewFilters,
@@ -5,38 +6,9 @@ import type {
   UpdateAdminReviewStatusInput,
 } from "@/types/admin-review.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const adminReviewRequest = async <T>(
-  endpoint: string,
-  options: RequestInit = {},
-): Promise<T> => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-
-  const response = await fetch(`${API_URL}/api/admin/reviews${endpoint}`, {
-    ...options,
-    credentials: "include",
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-  const result: T = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      (result as { message?: string }).message || "Admin review request failed",
-    );
-  }
-
-  return result;
-};
-
-export const getAllReviews = (filters: AdminReviewFilters = {}) => {
+export const getAllReviews = (
+  filters: AdminReviewFilters = {},
+): Promise<AdminReviewListResponse> => {
   const params = new URLSearchParams();
 
   Object.entries(filters).forEach(([key, value]) => {
@@ -46,17 +18,21 @@ export const getAllReviews = (filters: AdminReviewFilters = {}) => {
   });
 
   const query = params.toString();
-
-  return adminReviewRequest<AdminReviewListResponse>(
-    query ? `?${query}` : "",
+  return apiRequest<AdminReviewListResponse>(
+    query ? `/admin/reviews?${query}` : "/admin/reviews",
+    {
+      method: "GET",
+      fallbackError: "Admin review request failed",
+    },
   );
 };
 
 export const updateAdminReviewStatus = (
   id: string,
   data: UpdateAdminReviewStatusInput,
-) =>
-  adminReviewRequest<AdminReviewActionResponse>(`/${id}/status`, {
+): Promise<AdminReviewActionResponse> =>
+  apiRequest<AdminReviewActionResponse>(`/admin/reviews/${id}/status`, {
     method: "PATCH",
-    body: JSON.stringify(data),
+    body: data,
+    fallbackError: "Failed to update review status",
   });

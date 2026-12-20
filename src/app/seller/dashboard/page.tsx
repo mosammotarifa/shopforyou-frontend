@@ -3,17 +3,16 @@
 import React, { useCallback } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowRight,
   DollarSign,
   Package,
   Plus,
-  RefreshCw,
   ShoppingCart,
   Star,
   Store,
   Truck,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getSellerDashboardStats } from "@/services/seller-dashboard.service";
 import { useAsyncData } from "@/lib/use-async-data";
 
@@ -44,22 +43,15 @@ export default function SellerDashboardPage() {
 
   if (error || !stats) {
     return (
-      <div className="mx-auto max-w-6xl flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-16 text-center">
-        <AlertCircle className="h-6 w-6 text-rose-600" />
-        <h2 className="mt-3 text-base font-semibold text-zinc-950">
-          Could not load seller dashboard
-        </h2>
-        <p className="mt-1 max-w-md text-xs text-zinc-600">
-          {error || "Seller metrics are unavailable."}
-        </p>
-        <button
-          type="button"
-          onClick={refetch}
-          className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Retry
-        </button>
+      <div className="mx-auto max-w-6xl">
+        <EmptyStateCard
+          icon={<Store className="h-5 w-5 text-amber-600" />}
+          title="Seller overview isn&apos;t ready yet"
+          description="Set up your storefront and list your first product to start seeing live sales, earnings, and order metrics here."
+          onRetry={refetch}
+          actionHref="/seller/store"
+          actionLabel="Manage Store"
+        />
       </div>
     );
   }

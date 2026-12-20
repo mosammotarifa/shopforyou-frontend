@@ -18,6 +18,7 @@ import {
   Store,
   Ticket,
   Truck,
+  UserCircle,
   Users,
   X,
 } from "lucide-react";
@@ -35,6 +36,7 @@ const ADMIN_NAV_ITEMS = [
   { label: "Reviews", href: "/admin/reviews", icon: MessageSquare },
   { label: "Commissions", href: "/admin/commissions", icon: BadgePercent },
   { label: "Refunds", href: "/admin/refunds", icon: RotateCcw },
+  { label: "My Profile", href: "/admin/profile", icon: UserCircle },
 ];
 
 export default function AdminSidebar() {
@@ -166,7 +168,11 @@ export default function AdminSidebar() {
 
         <div className="border-t border-zinc-800 p-3 space-y-2">
           {session && (
-            <div className="flex items-center gap-2.5 rounded-xl bg-zinc-900 px-3 py-2.5">
+            <Link
+              href="/admin/profile"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center gap-2.5 rounded-xl bg-zinc-900 px-3 py-2.5 hover:bg-zinc-800 transition-colors"
+            >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-xs font-semibold text-white">
                 {displayName.charAt(0).toUpperCase()}
               </span>
@@ -178,7 +184,7 @@ export default function AdminSidebar() {
                   {session.user.email}
                 </p>
               </div>
-            </div>
+            </Link>
           )}
 
           <Link

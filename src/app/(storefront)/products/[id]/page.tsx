@@ -5,18 +5,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  AlertCircle,
   ArrowLeft,
   Check,
   Heart,
   Loader2,
   MessageSquare,
-  RefreshCw,
   ShieldCheck,
   ShoppingBag,
   Star,
   Truck,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getProducts } from "@/services/product.service";
 import {
   createReview,
@@ -26,10 +25,13 @@ import {
 import { addToWishlist, removeFromWishlist } from "@/services/wishlist.service";
 import type { Product, ProductVariant } from "@/types/product.types";
 import { addToStoredCart } from "@/lib/catalog";
+import { useSession } from "@/lib/auth-client";
 import { useAsyncData } from "@/lib/use-async-data";
 
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { data: session } = useSession();
+  const isAdmin = (session?.user?.role as string | undefined) === "admin";
 
   const [selectedVariantId, setSelectedVariantId] = useState<string>("");
   const [addedToBag, setAddedToBag] = useState(false);
@@ -141,18 +143,16 @@ export default function ProductDetailPage() {
       {loading ? (
         <div className="mt-6 h-96 animate-pulse rounded-3xl bg-white border border-zinc-200" />
       ) : error ? (
-        <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-rose-200 bg-rose-50/70 px-6 py-16 text-center">
-          <AlertCircle className="h-7 w-7 text-rose-600" />
-          <p className="mt-3 text-sm font-semibold text-zinc-950">{error}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<ShoppingBag className="h-5 w-5 text-indigo-600" />}
+          title="Product details are currently unavailable"
+          description="We couldn&apos;t load this product right now. Please refresh or explore other items in our catalog."
+          onRetry={refetch}
+          actionHref="/products"
+          actionLabel="Browse Products"
+          rounded="3xl"
+          className="mt-6"
+        />
       ) : (
         <div className="mt-6 space-y-10">
           {/* Product Overview Card */}
@@ -258,46 +258,66 @@ export default function ProductDetailPage() {
               </div>
 
               <div className="mt-8 space-y-4 border-t border-zinc-100 pt-6">
-                <div className="flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    disabled={!product || !activeVariant || activeVariant.stock <= 0}
-                    onClick={handleAddToCart}
-                    className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
-                      addedToBag
-                        ? "bg-emerald-600"
-                        : "bg-zinc-950 hover:bg-zinc-800"
-                    }`}
-                  >
-                    {addedToBag ? (
-                      <>
-                        <Check className="h-4 w-4" />
-                        Added to Bag
-                      </>
-                    ) : (
-                      <>
-                        <ShoppingBag className="h-4 w-4" />
-                        Add to Cart
-                      </>
+                {isAdmin ? (
+                  <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2.5 text-xs text-zinc-600">
+                      <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>
+                        Admin accounts can inspect listings but cannot purchase
+                        products or save wishlists.
+                      </span>
+                    </div>
+                    <Link
+                      href="/admin/products"
+                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
+                    >
+                      Manage Products
+                    </Link>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        disabled={!product || !activeVariant || activeVariant.stock <= 0}
+                        onClick={handleAddToCart}
+                        className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
+                          addedToBag
+                            ? "bg-emerald-600"
+                            : "bg-zinc-950 hover:bg-zinc-800"
+                        }`}
+                      >
+                        {addedToBag ? (
+                          <>
+                            <Check className="h-4 w-4" />
+                            Added to Bag
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingBag className="h-4 w-4" />
+                            Add to Cart
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleWishlistToggle}
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-200 px-5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 transition-colors"
+                      >
+                        <Heart
+                          className={`h-4 w-4 ${
+                            wishlisted ? "fill-rose-500 text-rose-500" : ""
+                          }`}
+                        />
+                        {wishlisted ? "Saved" : "Wishlist"}
+                      </button>
+                    </div>
+
+                    {wishlistNotice && (
+                      <p className="text-xs text-zinc-500">{wishlistNotice}</p>
                     )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleWishlistToggle}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-200 px-5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 transition-colors"
-                  >
-                    <Heart
-                      className={`h-4 w-4 ${
-                        wishlisted ? "fill-rose-500 text-rose-500" : ""
-                      }`}
-                    />
-                    {wishlisted ? "Saved" : "Wishlist"}
-                  </button>
-                </div>
-
-                {wishlistNotice && (
-                  <p className="text-xs text-zinc-500">{wishlistNotice}</p>
+                  </>
                 )}
 
                 <div className="grid grid-cols-2 gap-3 text-xs text-zinc-500">
@@ -318,74 +338,92 @@ export default function ProductDetailPage() {
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <section className="rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs lg:col-span-5 h-fit space-y-5">
               <h2 className="text-lg font-bold text-zinc-950">
-                Write a Review
+                {isAdmin ? "Review Moderation" : "Write a Review"}
               </h2>
 
-              {reviewSuccess && (
-                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
-                  Review submitted successfully!
-                </p>
-              )}
-              {reviewError && (
-                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-                  {reviewError}
-                </p>
-              )}
-
-              <form onSubmit={handleReviewSubmit} className="space-y-4">
-                <div>
-                  <span className="block text-xs font-semibold uppercase tracking-wider text-zinc-600">
-                    Rating
-                  </span>
-                  <div className="mt-2 flex items-center gap-1.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => setRating(star)}
-                        aria-label={`Rate ${star} stars`}
-                        className="p-1"
-                      >
-                        <Star
-                          className={`h-5 w-5 ${
-                            star <= rating
-                              ? "fill-amber-400 text-amber-400"
-                              : "text-zinc-300"
-                          }`}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="review-comment"
-                    className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+              {isAdmin ? (
+                <div className="space-y-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-600">
+                  <p>
+                    Administrator accounts cannot submit customer reviews on
+                    products. Use the Admin Console to approve or reject
+                    customer reviews.
+                  </p>
+                  <Link
+                    href="/admin/reviews"
+                    className="inline-flex h-9 items-center rounded-full bg-zinc-950 px-4 font-semibold text-white hover:bg-zinc-800 transition-colors"
                   >
-                    Comment
-                  </label>
-                  <textarea
-                    id="review-comment"
-                    rows={3}
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    placeholder="Share your thoughts on quality, fit, and performance..."
-                    className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
-                  />
+                    Open Review Moderation
+                  </Link>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={submittingReview}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-zinc-950 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
-                >
-                  {submittingReview && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <>
+                  {reviewSuccess && (
+                    <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
+                      Review submitted successfully!
+                    </p>
                   )}
-                  Submit Review
-                </button>
-              </form>
+                  {reviewError && (
+                    <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+                      {reviewError}
+                    </p>
+                  )}
+
+                  <form onSubmit={handleReviewSubmit} className="space-y-4">
+                    <div>
+                      <span className="block text-xs font-semibold uppercase tracking-wider text-zinc-600">
+                        Rating
+                      </span>
+                      <div className="mt-2 flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setRating(star)}
+                            aria-label={`Rate ${star} stars`}
+                            className="p-1"
+                          >
+                            <Star
+                              className={`h-5 w-5 ${
+                                star <= rating
+                                  ? "fill-amber-400 text-amber-400"
+                                  : "text-zinc-300"
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="review-comment"
+                        className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                      >
+                        Comment
+                      </label>
+                      <textarea
+                        id="review-comment"
+                        rows={3}
+                        value={comment}
+                        onChange={(e) => setComment(e.target.value)}
+                        placeholder="Share your thoughts on quality, fit, and performance..."
+                        className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submittingReview}
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-zinc-950 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+                    >
+                      {submittingReview && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      Submit Review
+                    </button>
+                  </form>
+                </>
+              )}
             </section>
 
             <section className="rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs lg:col-span-7 space-y-4">

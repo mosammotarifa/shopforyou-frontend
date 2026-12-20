@@ -4,12 +4,11 @@ import React, { useCallback, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowRight,
-  RefreshCw,
   Search,
   Store as StoreIcon,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getStores } from "@/services/store.service";
 import type { Store } from "@/types/store.types";
 import { useAsyncData } from "@/lib/use-async-data";
@@ -81,23 +80,16 @@ export default function StoresDirectoryPage() {
           ))}
         </div>
       ) : error ? (
-        <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-rose-200 bg-rose-50/70 px-6 py-16 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-rose-600 shadow-xs">
-            <AlertCircle className="h-6 w-6" />
-          </div>
-          <h2 className="mt-4 text-base font-semibold text-zinc-950">
-            Could not load stores
-          </h2>
-          <p className="mt-1 max-w-md text-xs text-zinc-600">{error}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<StoreIcon className="h-5 w-5 text-amber-600" />}
+          title="Stores are not available yet"
+          description="Approved seller storefronts will appear here once they launch. Check back soon or explore products."
+          onRetry={refetch}
+          actionHref="/products"
+          actionLabel="Explore Products"
+          rounded="3xl"
+          className="mt-8"
+        />
       ) : filteredStores.length === 0 ? (
         <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-dashed border-zinc-300 bg-white px-6 py-20 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">

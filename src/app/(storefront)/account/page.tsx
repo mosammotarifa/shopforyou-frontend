@@ -3,17 +3,16 @@
 import React, { useCallback } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowRight,
   CreditCard,
   Heart,
   MapPin,
   MessageSquare,
   Package,
-  RefreshCw,
   RotateCcw,
   ShoppingBag,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { useSession } from "@/lib/auth-client";
 import { getCustomerDashboardStats } from "@/services/customer-dashboard.service";
 import { useAsyncData } from "@/lib/use-async-data";
@@ -50,23 +49,14 @@ export default function CustomerDashboardPage() {
 
   if (error || !stats) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-16 text-center">
-        <AlertCircle className="h-6 w-6 text-rose-600" />
-        <h1 className="mt-3 text-base font-semibold text-zinc-950">
-          Could not load account dashboard
-        </h1>
-        <p className="mt-1 max-w-md text-xs text-zinc-600">
-          {error || "Customer statistics are currently unavailable."}
-        </p>
-        <button
-          type="button"
-          onClick={refetch}
-          className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Retry
-        </button>
-      </div>
+      <EmptyStateCard
+        icon={<ShoppingBag className="h-5 w-5 text-indigo-600" />}
+        title="Your account summary isn&apos;t ready yet"
+        description="Once your backend account statistics are available, your orders, savings, and activity will appear here."
+        onRetry={refetch}
+        actionHref="/products"
+        actionLabel="Browse Products"
+      />
     );
   }
 

@@ -1,3 +1,4 @@
+import { apiRequest } from "@/lib/api";
 import type {
   AdminRefundActionResponse,
   AdminRefundDetailsResponse,
@@ -6,38 +7,9 @@ import type {
   UpdateAdminRefundStatusInput,
 } from "@/types/admin-refund.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const adminRefundRequest = async <T>(
-  endpoint: string,
-  options: RequestInit = {},
-): Promise<T> => {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
-
-  const response = await fetch(`${API_URL}/api/admin/refunds${endpoint}`, {
-    ...options,
-    credentials: "include",
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-  const result: T = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      (result as { message?: string }).message || "Admin refund request failed",
-    );
-  }
-
-  return result;
-};
-
-export const getAllRefunds = (filters: AdminRefundFilters = {}) => {
+export const getAllRefunds = (
+  filters: AdminRefundFilters = {},
+): Promise<AdminRefundListResponse> => {
   const params = new URLSearchParams();
 
   Object.entries(filters).forEach(([key, value]) => {
@@ -47,30 +19,45 @@ export const getAllRefunds = (filters: AdminRefundFilters = {}) => {
   });
 
   const query = params.toString();
-
-  return adminRefundRequest<AdminRefundListResponse>(
-    query ? `?${query}` : "",
+  return apiRequest<AdminRefundListResponse>(
+    query ? `/admin/refunds?${query}` : "/admin/refunds",
+    {
+      method: "GET",
+      fallbackError: "Admin refund request failed",
+    },
   );
 };
 
-export const getAdminRefundDetails = (id: string) =>
-  adminRefundRequest<AdminRefundDetailsResponse>(`/${id}`);
+export const getAdminRefundDetails = (
+  id: string,
+): Promise<AdminRefundDetailsResponse> =>
+  apiRequest<AdminRefundDetailsResponse>(`/admin/refunds/${id}`, {
+    method: "GET",
+    fallbackError: "Failed to fetch refund details",
+  });
 
 export const updateAdminRefundStatus = (
   id: string,
   data: UpdateAdminRefundStatusInput,
-) =>
-  adminRefundRequest<AdminRefundActionResponse>(`/${id}/status`, {
+): Promise<AdminRefundActionResponse> =>
+  apiRequest<AdminRefundActionResponse>(`/admin/refunds/${id}/status`, {
     method: "PATCH",
-    body: JSON.stringify(data),
+    body: data,
+    fallbackError: "Failed to update refund status",
   });
 
-export const processAdminRefund = (id: string) =>
-  adminRefundRequest<AdminRefundActionResponse>(`/${id}/process`, {
+export const processAdminRefund = (
+  id: string,
+): Promise<AdminRefundActionResponse> =>
+  apiRequest<AdminRefundActionResponse>(`/admin/refunds/${id}/process`, {
     method: "POST",
+    fallbackError: "Failed to process refund",
   });
 
-export const verifyAdminRefund = (id: string) =>
-  adminRefundRequest<AdminRefundActionResponse>(`/${id}/verify`, {
+export const verifyAdminRefund = (
+  id: string,
+): Promise<AdminRefundActionResponse> =>
+  apiRequest<AdminRefundActionResponse>(`/admin/refunds/${id}/verify`, {
     method: "POST",
+    fallbackError: "Failed to verify refund",
   });

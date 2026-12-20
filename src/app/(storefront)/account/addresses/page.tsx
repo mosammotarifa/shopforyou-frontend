@@ -2,15 +2,14 @@
 
 import React, { useCallback, useState } from "react";
 import {
-  AlertCircle,
   CheckCircle2,
   Loader2,
   MapPin,
   Pencil,
   Plus,
-  RefreshCw,
   Trash2,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import {
   createAddress,
   deleteAddress,
@@ -18,7 +17,11 @@ import {
   updateAddress,
 } from "@/services/address.service";
 import type { Address, AddressInput } from "@/types/address.types";
-import { useAsyncData } from "@/lib/use-async-data";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useConfirm } from "@/hooks/useConfirm";
+import { useToast } from "@/hooks/useToast";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { validateBangladeshPhone } from "@/lib/validation";
 
 const EMPTY_FORM: AddressInput = {
   fullName: "",
@@ -38,10 +41,13 @@ export default function AccountAddressesPage() {
     "addresses"
   );
 
+  const toast = useToast();
+  const confirmDelete = useConfirm<Address>();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AddressInput>(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -70,39 +76,60 @@ export default function AccountAddressesPage() {
     e.preventDefault();
     setActionError(null);
     setNotice(null);
+
+    const phoneCheck = validateBangladeshPhone(form.phone);
+    if (!phoneCheck.valid) {
+      setActionError(phoneCheck.error || "Invalid Bangladesh phone number.");
+      return;
+    }
+
+    const normalizedForm: AddressInput = {
+      ...form,
+      phone: phoneCheck.normalized,
+    };
+
     setSubmitting(true);
     try {
       if (editingId) {
-        await updateAddress(editingId, form);
+        await updateAddress(editingId, normalizedForm);
         setNotice("Address updated.");
+        toast.success("Address updated");
       } else {
-        await createAddress(form);
+        await createAddress(normalizedForm);
         setNotice("Address saved.");
+        toast.success("Address saved");
       }
       setShowForm(false);
       setEditingId(null);
       setForm(EMPTY_FORM);
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not save address."
-      );
+      const msg = err instanceof Error ? err.message : "Could not save address.";
+      setActionError(msg);
+      toast.error("Save failed", msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleConfirmDelete = async () => {
+    const target = confirmDelete.target;
+    if (!target) return;
     setActionError(null);
     setNotice(null);
+    setDeleting(true);
     try {
-      await deleteAddress(id);
+      await deleteAddress(target._id);
       setNotice("Address removed.");
+      toast.success("Address removed");
+      confirmDelete.closeConfirm();
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not delete address."
-      );
+      const msg = err instanceof Error ? err.message : "Could not delete address.";
+      setActionError(msg);
+      toast.error("Delete failed", msg);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -171,17 +198,18 @@ export default function AccountAddressesPage() {
                 htmlFor="address-phone"
                 className="block text-xs font-semibold uppercase tracking-wider text-zinc-700"
               >
-                Phone
+                Phone (Bangladesh)
               </label>
               <input
                 id="address-phone"
                 type="tel"
+                inputMode="numeric"
                 required
                 value={form.phone}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, phone: e.target.value }))
                 }
-                placeholder="+880 1700-000000"
+                placeholder="01712345678"
                 className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:outline-none"
               />
             </div>
@@ -327,18 +355,13 @@ export default function AccountAddressesPage() {
           ))}
         </div>
       ) : error ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-12 text-center">
-          <AlertCircle className="h-6 w-6 text-rose-600" />
-          <p className="mt-2 text-sm font-semibold text-zinc-950">{error}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-4 text-xs font-semibold text-white"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<MapPin className="h-5 w-5" />}
+          title="No saved addresses loaded"
+          description="Your saved shipping addresses will appear here once they become available."
+          onRetry={refetch}
+          compact
+        />
       ) : !addresses || addresses.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-200 bg-zinc-50/50 px-4 py-12 text-center">
           <MapPin className="h-6 w-6 text-zinc-400" />
@@ -386,7 +409,7 @@ export default function AccountAddressesPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(addr._id)}
+                  onClick={() => confirmDelete.requestConfirm(addr)}
                   className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
                 >
                   <Trash2 className="h-3 w-3" />
@@ -397,6 +420,16 @@ export default function AccountAddressesPage() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete.isOpen}
+        title="Delete saved address?"
+        description={`Remove "${confirmDelete.target?.fullName ?? ""}" from your saved addresses?`}
+        confirmLabel="Delete Address"
+        busy={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={confirmDelete.closeConfirm}
+      />
     </div>
   );
 }

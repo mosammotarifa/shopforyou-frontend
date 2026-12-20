@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   CheckCircle2,
   Loader2,
@@ -14,7 +16,9 @@ import {
   updateMyStore,
 } from "@/services/store.service";
 import type { Store } from "@/types/store.types";
-import { useAsyncData } from "@/lib/use-async-data";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useToast } from "@/hooks/useToast";
+import { storeSchema, type StoreFormValues } from "@/validators";
 
 const STORE_STATUS_STYLE: Record<Store["status"], string> = {
   approved: "bg-emerald-50 text-emerald-700",
@@ -24,6 +28,7 @@ const STORE_STATUS_STYLE: Record<Store["status"], string> = {
 };
 
 export default function SellerStorePage() {
+  const toast = useToast();
   const fetchStoreBundle = useCallback(async () => {
     const [storeResult, categories] = await Promise.all([
       getMyStore().catch(() => null),
@@ -43,50 +48,63 @@ export default function SellerStorePage() {
   const existingStore = data?.store ?? null;
   const categories = data?.categories ?? [];
 
-  const [nameInput, setNameInput] = useState<string | null>(null);
-  const [descriptionInput, setDescriptionInput] = useState<string | null>(null);
-  const [logo, setLogo] = useState("");
-  const [banner, setBanner] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [address, setAddress] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
-  const resolvedName = nameInput ?? existingStore?.name ?? "";
-  const resolvedDescription =
-    descriptionInput ?? existingStore?.description ?? "";
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<StoreFormValues>({
+    resolver: zodResolver(storeSchema),
+    values: existingStore
+      ? {
+          name: existingStore.name,
+          description: existingStore.description ?? "",
+          logo: existingStore.logo ?? "",
+          banner: existingStore.banner ?? "",
+          categoryId: existingStore.categoryId ?? "",
+          address: existingStore.address ?? "",
+        }
+      : {
+          name: "",
+          description: "",
+          logo: "",
+          banner: "",
+          categoryId: "",
+          address: "",
+        },
+  });
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError(null);
+  const onSubmit = async (values: StoreFormValues) => {
+    setServerError(null);
     setSaved(null);
-    setSaving(true);
 
     try {
       const payload = {
-        name: resolvedName.trim(),
-        description: resolvedDescription.trim(),
-        ...(logo.trim() ? { logo: logo.trim() } : {}),
-        ...(banner.trim() ? { banner: banner.trim() } : {}),
-        ...(categoryId ? { categoryId } : {}),
-        ...(address.trim() ? { address: address.trim() } : {}),
+        name: values.name.trim(),
+        description: values.description.trim(),
+        ...(values.logo?.trim() ? { logo: values.logo.trim() } : {}),
+        ...(values.banner?.trim() ? { banner: values.banner.trim() } : {}),
+        ...(values.categoryId ? { categoryId: values.categoryId } : {}),
+        ...(values.address?.trim() ? { address: values.address.trim() } : {}),
       };
 
       if (existingStore) {
         await updateMyStore(payload);
         setSaved("Store settings updated.");
+        toast.success("Store settings updated");
       } else {
         await createStore(payload);
         setSaved("Store created and submitted for review.");
+        toast.success("Store created and submitted for review");
       }
       refetch();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not save store details."
-      );
-    } finally {
-      setSaving(false);
+      const msg =
+        err instanceof Error ? err.message : "Could not save store details.";
+      setServerError(msg);
+      toast.error("Save failed", msg);
     }
   };
 
@@ -118,10 +136,11 @@ export default function SellerStorePage() {
       </div>
 
       {loading ? (
-        <div className="h-72 animate-pulse rounded-2xl bg-white border border-zinc-200" />
+        <div className="h-72 animate-pulse rounded-2xl border border-zinc-200 bg-white" />
       ) : (
         <form
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="space-y-5 rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-xs"
         >
           {saved && (
@@ -130,9 +149,9 @@ export default function SellerStorePage() {
               {saved}
             </div>
           )}
-          {error && (
+          {serverError && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-              {error}
+              {serverError}
             </div>
           )}
 
@@ -147,12 +166,15 @@ export default function SellerStorePage() {
               <input
                 id="store-name"
                 type="text"
-                required
-                value={resolvedName}
-                onChange={(e) => setNameInput(e.target.value)}
                 placeholder="Nordic Craft Studio"
+                {...register("name")}
                 className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none"
               />
+              {errors.name && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.name.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -164,8 +186,7 @@ export default function SellerStorePage() {
               </label>
               <select
                 id="store-category"
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
+                {...register("categoryId")}
                 className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
               >
                 <option value="">Select category (optional)</option>
@@ -187,11 +208,15 @@ export default function SellerStorePage() {
               <input
                 id="store-logo"
                 type="url"
-                value={logo}
-                onChange={(e) => setLogo(e.target.value)}
-                placeholder={existingStore?.logo || "https://..."}
+                placeholder="https://..."
+                {...register("logo")}
                 className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
               />
+              {errors.logo && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.logo.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -204,11 +229,15 @@ export default function SellerStorePage() {
               <input
                 id="store-banner"
                 type="url"
-                value={banner}
-                onChange={(e) => setBanner(e.target.value)}
-                placeholder={existingStore?.banner || "https://..."}
+                placeholder="https://..."
+                {...register("banner")}
                 className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
               />
+              {errors.banner && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.banner.message}
+                </p>
+              )}
             </div>
 
             <div className="sm:col-span-2">
@@ -223,9 +252,8 @@ export default function SellerStorePage() {
                 <input
                   id="store-address"
                   type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
                   placeholder="Dhaka, Bangladesh"
+                  {...register("address")}
                   className="h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-3.5 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -241,22 +269,25 @@ export default function SellerStorePage() {
               <textarea
                 id="store-description"
                 rows={4}
-                required
-                value={resolvedDescription}
-                onChange={(e) => setDescriptionInput(e.target.value)}
                 placeholder="Tell shoppers about your brand, products, and shipping policy..."
+                {...register("description")}
                 className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none"
               />
+              {errors.description && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.description.message}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              disabled={saving}
+              disabled={isSubmitting}
               className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60 transition-colors"
             >
-              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {existingStore ? "Update Store Settings" : "Create Store"}
             </button>
           </div>

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  CreditCard,
   Heart,
   LogOut,
   MapPin,
@@ -18,6 +19,7 @@ const CUSTOMER_NAV_ITEMS = [
   { label: "Overview", href: "/account", icon: User },
   { label: "Profile", href: "/account/profile", icon: UserCircle },
   { label: "Addresses", href: "/account/addresses", icon: MapPin },
+  { label: "Payments", href: "/payments", icon: CreditCard },
   { label: "Refunds", href: "/account/refunds", icon: RotateCcw },
   { label: "Orders", href: "/orders", icon: Package },
   { label: "Wishlist", href: "/wishlist", icon: Heart },

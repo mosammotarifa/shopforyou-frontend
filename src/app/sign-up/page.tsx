@@ -3,6 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import {
   AlertCircle,
   ArrowRight,
@@ -16,6 +19,19 @@ import {
 import { signUp } from "@/lib/auth-client";
 import type { UserRole } from "@/lib/auth";
 import AuthShell from "@/component/shared/auth-shell";
+import { useToast } from "@/hooks/useToast";
+import { signUpSchema } from "@/validators";
+
+const signUpWithConfirmSchema = signUpSchema
+  .extend({
+    confirmPassword: z.string().min(1, "Please confirm your password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+type SignUpFormWithConfirm = z.infer<typeof signUpWithConfirmSchema>;
 
 const ROLE_OPTIONS: {
   value: UserRole;
@@ -39,49 +55,47 @@ const ROLE_OPTIONS: {
 
 export default function SignUpPage() {
   const router = useRouter();
-  const [role, setRole] = useState<UserRole>("customer");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const toast = useToast();
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError(null);
+  const {
+    register,
+    setValue,
+    control,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<SignUpFormWithConfirm>({
+    resolver: zodResolver(signUpWithConfirmSchema),
+    defaultValues: {
+      role: "customer",
+      name: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+    },
+  });
 
-    if (!name.trim()) {
-      setError("Please enter your full name.");
-      return;
-    }
-    if (!email.trim()) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
+  const role = useWatch({ control, name: "role" });
 
-    setIsSubmitting(true);
+  const onSubmit = async (values: SignUpFormWithConfirm) => {
+    setServerError(null);
     try {
       const { error: authError } = await signUp.email({
-        name: name.trim(),
-        email: email.trim(),
-        password,
-        role,
+        name: values.name.trim(),
+        email: values.email.trim(),
+        password: values.password,
+        role: values.role,
       });
 
       if (authError) {
-        setError(authError.message || "Could not create your account.");
+        const message = authError.message || "Could not create your account.";
+        setServerError(message);
+        toast.error("Registration failed", message);
         return;
       }
+
+      toast.success("Account created successfully");
 
       const rawCallback = new URLSearchParams(window.location.search).get(
         "callbackUrl"
@@ -92,13 +106,13 @@ export default function SignUpPage() {
           : null;
 
       router.push(
-        safeCallback ?? (role === "seller" ? "/seller/dashboard" : "/")
+        safeCallback ?? (values.role === "seller" ? "/seller/dashboard" : "/")
       );
       router.refresh();
     } catch {
-      setError("Unable to create account right now. Please try again.");
-    } finally {
-      setIsSubmitting(false);
+      const msg = "Unable to create account right now. Please try again.";
+      setServerError(msg);
+      toast.error("Registration error", msg);
     }
   };
 
@@ -108,14 +122,14 @@ export default function SignUpPage() {
       title="Create your account"
       subtitle="Choose whether you're joining ShopForYou as a Customer or a Seller."
     >
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        {error && (
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        {serverError && (
           <div
             role="alert"
             className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
+            <span>{serverError}</span>
           </div>
         )}
 
@@ -140,7 +154,9 @@ export default function SignUpPage() {
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => setRole(option.value)}
+                  onClick={() =>
+                    setValue("role", option.value, { shouldValidate: true })
+                  }
                   className={`relative flex flex-col items-start rounded-2xl border p-3.5 text-left transition-all ${
                     selected
                       ? "border-zinc-950 bg-zinc-950/5 ring-2 ring-zinc-950/15"
@@ -194,12 +210,17 @@ export default function SignUpPage() {
             id="signup-name"
             type="text"
             autoComplete="name"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={role === "seller" ? "Nordic Craft Studio" : "Alex Morgan"}
+            placeholder={
+              role === "seller" ? "Nordic Craft Studio" : "Alex Morgan"
+            }
+            {...register("name")}
             className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none transition-colors"
           />
+          {errors.name && (
+            <p className="mt-1 text-xs font-medium text-rose-600">
+              {errors.name.message}
+            </p>
+          )}
         </div>
 
         <div>
@@ -213,12 +234,15 @@ export default function SignUpPage() {
             id="signup-email"
             type="email"
             autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
+            {...register("email")}
             className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none transition-colors"
           />
+          {errors.email && (
+            <p className="mt-1 text-xs font-medium text-rose-600">
+              {errors.email.message}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -234,11 +258,8 @@ export default function SignUpPage() {
                 id="signup-password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
                 placeholder="Min. 8 characters"
+                {...register("password")}
                 className="h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-3.5 pr-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none transition-colors"
               />
               <button
@@ -254,6 +275,11 @@ export default function SignUpPage() {
                 )}
               </button>
             </div>
+            {errors.password && (
+              <p className="mt-1 text-xs font-medium text-rose-600">
+                {errors.password.message}
+              </p>
+            )}
           </div>
 
           <div>
@@ -267,13 +293,15 @@ export default function SignUpPage() {
               id="signup-confirm"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              required
-              minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Re-enter password"
+              {...register("confirmPassword")}
               className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none transition-colors"
             />
+            {errors.confirmPassword && (
+              <p className="mt-1 text-xs font-medium text-rose-600">
+                {errors.confirmPassword.message}
+              </p>
+            )}
           </div>
         </div>
 

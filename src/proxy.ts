@@ -6,10 +6,30 @@ const PROTECTED_PREFIXES = [
   "/account",
   "/checkout",
   "/orders",
+  "/payments",
+  "/dashboard",
+  "/addresses",
+  "/refunds",
   "/seller",
   "/admin",
 ];
-const AUTH_ROUTES = ["/sign-in", "/sign-up"];
+const CUSTOMER_ONLY_PREFIXES = [
+  "/account",
+  "/checkout",
+  "/orders",
+  "/payments",
+  "/addresses",
+  "/refunds",
+  "/cart",
+  "/wishlist",
+];
+const AUTH_ROUTES = [
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/login",
+  "/register",
+];
 
 interface ProxySession {
   user?: {
@@ -82,8 +102,9 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const isAuthRoute = matchesPrefix(pathname, AUTH_ROUTES);
   const isProtectedRoute = matchesPrefix(pathname, PROTECTED_PREFIXES);
+  const isCustomerOnlyRoute = matchesPrefix(pathname, CUSTOMER_ONLY_PREFIXES);
 
-  if (!isAuthRoute && !isProtectedRoute) {
+  if (!isAuthRoute && !isProtectedRoute && !isCustomerOnlyRoute) {
     return NextResponse.next();
   }
 
@@ -101,10 +122,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (!session?.user) {
+  if (isProtectedRoute && !session?.user) {
     const signInUrl = new URL("/sign-in", request.url);
     signInUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(signInUrl);
+  }
+
+  if (session?.user && role === "admin" && isCustomerOnlyRoute) {
+    return NextResponse.redirect(new URL("/admin/dashboard", request.url));
   }
 
   if (matchesPrefix(pathname, ["/admin"]) && role !== "admin") {

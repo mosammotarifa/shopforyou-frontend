@@ -110,6 +110,7 @@ export default function Home() {
   };
 
   const isSeller = session?.user?.role === "seller";
+  const isAdmin = (session?.user?.role as string | undefined) === "admin";
 
   return (
     <main className="flex-1">
@@ -243,17 +244,27 @@ export default function Home() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={spotlightVariant.stock <= 0}
-                  onClick={() => handleAdd(spotlightProduct, spotlightVariant)}
-                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white text-sm font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 transition-colors"
-                >
-                  <ShoppingBag className="h-4 w-4" />
-                  {addedId === spotlightProduct._id
-                    ? "Added to Bag"
-                    : "Add Featured Item to Bag"}
-                </button>
+                {isAdmin ? (
+                  <Link
+                    href={`/products/${spotlightProduct._id}`}
+                    className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white text-sm font-semibold text-zinc-950 hover:bg-amber-300 transition-colors"
+                  >
+                    Inspect Featured Product
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={spotlightVariant.stock <= 0}
+                    onClick={() => handleAdd(spotlightProduct, spotlightVariant)}
+                    className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white text-sm font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 transition-colors"
+                  >
+                    <ShoppingBag className="h-4 w-4" />
+                    {addedId === spotlightProduct._id
+                      ? "Added to Bag"
+                      : "Add Featured Item to Bag"}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="rounded-3xl bg-zinc-950 p-7 text-white shadow-xl space-y-6">
@@ -295,16 +306,29 @@ export default function Home() {
                       Independent brands
                     </p>
                   </Link>
-                  <Link
-                    href="/orders"
-                    className="rounded-2xl bg-white/5 p-4 ring-1 ring-white/10 hover:bg-white/10 transition-colors"
-                  >
-                    <Star className="h-6 w-6 text-rose-300" />
-                    <p className="mt-3 text-sm font-semibold">My Orders</p>
-                    <p className="mt-0.5 text-xs text-zinc-400">
-                      Track live deliveries
-                    </p>
-                  </Link>
+                  {isAdmin ? (
+                    <Link
+                      href="/admin/dashboard"
+                      className="rounded-2xl bg-white/5 p-4 ring-1 ring-white/10 hover:bg-white/10 transition-colors"
+                    >
+                      <ShieldCheck className="h-6 w-6 text-emerald-300" />
+                      <p className="mt-3 text-sm font-semibold">Admin Console</p>
+                      <p className="mt-0.5 text-xs text-zinc-400">
+                        Manage platform operations
+                      </p>
+                    </Link>
+                  ) : (
+                    <Link
+                      href="/orders"
+                      className="rounded-2xl bg-white/5 p-4 ring-1 ring-white/10 hover:bg-white/10 transition-colors"
+                    >
+                      <Star className="h-6 w-6 text-rose-300" />
+                      <p className="mt-3 text-sm font-semibold">My Orders</p>
+                      <p className="mt-0.5 text-xs text-zinc-400">
+                        Track live deliveries
+                      </p>
+                    </Link>
+                  )}
                 </div>
               </div>
             )}
@@ -516,18 +540,20 @@ export default function Home() {
                       </span>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => toggleStoredWishlist(product._id)}
-                      aria-label={`Toggle wishlist for ${product.name}`}
-                      className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-xs"
-                    >
-                      <Heart
-                        className={`h-4 w-4 ${
-                          isWishlisted ? "fill-rose-500 text-rose-500" : ""
-                        }`}
-                      />
-                    </button>
+                    {!isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => toggleStoredWishlist(product._id)}
+                        aria-label={`Toggle wishlist for ${product.name}`}
+                        className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-xs"
+                      >
+                        <Heart
+                          className={`h-4 w-4 ${
+                            isWishlisted ? "fill-rose-500 text-rose-500" : ""
+                          }`}
+                        />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex flex-1 flex-col p-4">
@@ -566,28 +592,38 @@ export default function Home() {
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={!variant || variant.stock <= 0}
-                        onClick={() => variant && handleAdd(product, variant)}
-                        className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 ${
-                          isAdded
-                            ? "bg-emerald-600"
-                            : "bg-zinc-950 hover:bg-zinc-800"
-                        }`}
-                      >
-                        {isAdded ? (
-                          <>
-                            <Check className="h-3.5 w-3.5" />
-                            Added
-                          </>
-                        ) : (
-                          <>
-                            <ShoppingBag className="h-3.5 w-3.5" />
-                            Add
-                          </>
-                        )}
-                      </button>
+                      {isAdmin ? (
+                        <Link
+                          href={`/products/${product._id}`}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition-colors"
+                        >
+                          View
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!variant || variant.stock <= 0}
+                          onClick={() => variant && handleAdd(product, variant)}
+                          className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 ${
+                            isAdded
+                              ? "bg-emerald-600"
+                              : "bg-zinc-950 hover:bg-zinc-800"
+                          }`}
+                        >
+                          {isAdded ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              Added
+                            </>
+                          ) : (
+                            <>
+                              <ShoppingBag className="h-3.5 w-3.5" />
+                              Add
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -654,61 +690,93 @@ export default function Home() {
         </section>
       )}
 
-      {/* Dual Shopper & Seller CTA */}
+      {/* Role-Aware Membership / Platform CTA */}
       <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="flex flex-col justify-between rounded-3xl bg-zinc-950 p-8 text-white sm:p-10">
+        {isAdmin ? (
+          <div className="flex flex-col justify-between gap-6 rounded-3xl bg-zinc-950 p-8 text-white sm:flex-row sm:items-center sm:p-10">
             <div>
-              <span className="text-xs font-semibold uppercase tracking-widest text-amber-400">
-                ShopForYou Membership
+              <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+                Administrator Mode
               </span>
               <h2 className="mt-2 text-2xl font-bold tracking-tight">
-                {session
-                  ? `Your account is ready, ${session.user.name || "member"}`
-                  : "Save favorites & track every order"}
+                Manage stores, catalog moderation &amp; platform health
               </h2>
-              <p className="mt-2 text-sm text-zinc-300">
-                Manage saved addresses, apply promo coupons, and track real-time
-                shipments from your customer account.
+              <p className="mt-2 max-w-2xl text-sm text-zinc-300">
+                Review pending seller storefronts and products, oversee payouts,
+                and handle platform operations from your Admin Console.
               </p>
             </div>
-            <div className="mt-6">
+            <div className="flex shrink-0 flex-wrap gap-3">
               <Link
-                href={session ? "/account" : "/sign-up"}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-xs font-semibold text-zinc-950 hover:bg-amber-300 transition-colors"
+                href="/admin/dashboard"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-xs font-semibold text-zinc-950 hover:bg-emerald-300 transition-colors"
               >
-                {session ? "Go to My Account" : "Create Customer Account"}
+                Open Admin Dashboard
                 <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                href="/admin/products"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-white/20 px-5 text-xs font-semibold text-white hover:bg-white/10 transition-colors"
+              >
+                Review Products
               </Link>
             </div>
           </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="flex flex-col justify-between rounded-3xl bg-zinc-950 p-8 text-white sm:p-10">
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-widest text-amber-400">
+                  ShopForYou Membership
+                </span>
+                <h2 className="mt-2 text-2xl font-bold tracking-tight">
+                  {session
+                    ? `Your account is ready, ${session.user.name || "member"}`
+                    : "Save favorites & track every order"}
+                </h2>
+                <p className="mt-2 text-sm text-zinc-300">
+                  Manage saved addresses, apply promo coupons, and track real-time
+                  shipments from your customer account.
+                </p>
+              </div>
+              <div className="mt-6">
+                <Link
+                  href={session ? "/account" : "/sign-up"}
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-xs font-semibold text-zinc-950 hover:bg-amber-300 transition-colors"
+                >
+                  {session ? "Go to My Account" : "Create Customer Account"}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
 
-          <div className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-8 shadow-xs sm:p-10">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-widest text-indigo-600">
-                Sell on ShopForYou
-              </span>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-zinc-950">
-                {isSeller
-                  ? "Manage your storefront & orders"
-                  : "Launch your independent store"}
-              </h2>
-              <p className="mt-2 text-sm text-zinc-600">
-                Publish products, fulfill shipments, and track commissions in a
-                dedicated Seller Hub built for growing brands.
-              </p>
-            </div>
-            <div className="mt-6">
-              <Link
-                href={isSeller ? "/seller/dashboard" : "/sign-up"}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
-              >
-                {isSeller ? "Open Seller Hub" : "Become a Seller"}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+            <div className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-8 shadow-xs sm:p-10">
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-widest text-indigo-600">
+                  Sell on ShopForYou
+                </span>
+                <h2 className="mt-2 text-2xl font-bold tracking-tight text-zinc-950">
+                  {isSeller
+                    ? "Manage your storefront & orders"
+                    : "Launch your independent store"}
+                </h2>
+                <p className="mt-2 text-sm text-zinc-600">
+                  Publish products, fulfill shipments, and track commissions in a
+                  dedicated Seller Hub built for growing brands.
+                </p>
+              </div>
+              <div className="mt-6">
+                <Link
+                  href={isSeller ? "/seller/dashboard" : "/sign-up"}
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
+                >
+                  {isSeller ? "Open Seller Hub" : "Become a Seller"}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </section>
     </main>
   );

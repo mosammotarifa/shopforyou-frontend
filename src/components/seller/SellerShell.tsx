@@ -13,6 +13,7 @@ import {
   ShoppingCart,
   Store,
   Truck,
+  UserCircle,
   X,
 } from "lucide-react";
 import { signOut, useSession } from "@/lib/auth-client";
@@ -24,6 +25,7 @@ const SELLER_NAV_ITEMS = [
   { label: "Orders", href: "/seller/orders", icon: ShoppingCart },
   { label: "Shipments", href: "/seller/shipments", icon: Truck },
   { label: "Commissions", href: "/seller/commissions", icon: BadgePercent },
+  { label: "My Profile", href: "/seller/profile", icon: UserCircle },
 ];
 
 export default function SellerShell({
@@ -169,7 +171,10 @@ export default function SellerShell({
 
           <div className="flex items-center gap-3">
             {session ? (
-              <div className="flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 py-1 pl-1.5 pr-3">
+              <Link
+                href="/seller/profile"
+                className="flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 py-1 pl-1.5 pr-3 hover:bg-zinc-100 transition-colors"
+              >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-600 text-[11px] font-semibold text-white">
                   {displayName.charAt(0).toUpperCase()}
                 </span>
@@ -183,7 +188,7 @@ export default function SellerShell({
                       ? "Seller"
                       : "Account"}
                 </span>
-              </div>
+              </Link>
             ) : (
               <Link
                 href="/sign-in"

@@ -2,14 +2,13 @@
 
 import React, { useCallback, useState } from "react";
 import {
-  AlertCircle,
   CheckCircle2,
   Loader2,
   Plus,
-  RefreshCw,
   Ticket,
   Trash2,
 } from "lucide-react";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import {
   createCoupon,
   deleteCoupon,
@@ -17,9 +16,15 @@ import {
   updateCoupon,
 } from "@/services/admin-coupon.service";
 import type { CouponType } from "@/types/admin-coupon.types";
-import { useAsyncData } from "@/lib/use-async-data";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useConfirm } from "@/hooks/useConfirm";
+import { useToast } from "@/hooks/useToast";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 export default function AdminCouponsPage() {
+  const toast = useToast();
+  const confirmDelete = useConfirm<{ id: string; code: string }>();
+  const [deleting, setDeleting] = useState(false);
   const fetchCoupons = useCallback(
     () => getAllCoupons({ page: 1, limit: 20 }),
     []
@@ -63,11 +68,12 @@ export default function AdminCouponsPage() {
       setCode("");
       setDescription("");
       setNotice("Coupon created.");
+      toast.success("Coupon created");
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not create coupon."
-      );
+      const msg = err instanceof Error ? err.message : "Could not create coupon.";
+      setActionError(msg);
+      toast.error("Create failed", msg);
     } finally {
       setSaving(false);
     }
@@ -78,26 +84,35 @@ export default function AdminCouponsPage() {
     setActionError(null);
     try {
       await updateCoupon(id, { isActive: !current });
-      setNotice(`Coupon ${!current ? "activated" : "paused"}.`);
+      const msg = `Coupon ${!current ? "activated" : "paused"}.`;
+      setNotice(msg);
+      toast.success(msg);
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not update coupon."
-      );
+      const msg = err instanceof Error ? err.message : "Could not update coupon.";
+      setActionError(msg);
+      toast.error("Update failed", msg);
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleConfirmDelete = async () => {
+    const target = confirmDelete.target;
+    if (!target) return;
     setNotice(null);
     setActionError(null);
+    setDeleting(true);
     try {
-      await deleteCoupon(id);
+      await deleteCoupon(target.id);
       setNotice("Coupon deleted.");
+      toast.success("Coupon deleted", target.code);
+      confirmDelete.closeConfirm();
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Could not delete coupon."
-      );
+      const msg = err instanceof Error ? err.message : "Could not delete coupon.";
+      setActionError(msg);
+      toast.error("Delete failed", msg);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -224,18 +239,13 @@ export default function AdminCouponsPage() {
       {loading ? (
         <div className="h-48 animate-pulse rounded-2xl bg-white border border-zinc-200" />
       ) : error ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-12 text-center">
-          <AlertCircle className="h-6 w-6 text-rose-600" />
-          <p className="mt-2 text-sm font-semibold text-zinc-950">{error}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<Ticket className="h-5 w-5 text-indigo-600" />}
+          title="No coupons loaded yet"
+          description="Promotional coupon codes will appear here once available, or you can create a new coupon above."
+          onRetry={refetch}
+          compact
+        />
       ) : coupons.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center">
           <Ticket className="h-7 w-7 text-zinc-400" />
@@ -283,7 +293,9 @@ export default function AdminCouponsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(c._id)}
+                  onClick={() =>
+                    confirmDelete.requestConfirm({ id: c._id, code: c.code })
+                  }
                   aria-label={`Delete ${c.code}`}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
                 >
@@ -294,6 +306,16 @@ export default function AdminCouponsPage() {
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete.isOpen}
+        title="Delete coupon?"
+        description={`Remove coupon "${confirmDelete.target?.code ?? ""}" permanently?`}
+        confirmLabel="Delete Coupon"
+        busy={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={confirmDelete.closeConfirm}
+      />
     </div>
   );
 }
