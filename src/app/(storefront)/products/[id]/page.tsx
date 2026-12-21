@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { Suspense, useCallback, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowLeft,
   Check,
@@ -13,64 +15,135 @@ import {
   ShieldCheck,
   ShoppingBag,
   Star,
+  Store as StoreIcon,
   Truck,
 } from "lucide-react";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
+import { useToast } from "@/hooks/useToast";
+import { useSession } from "@/lib/auth-client";
+import { addToStoredCart } from "@/lib/catalog";
+import { useAsyncData } from "@/lib/use-async-data";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import { addToCart as addToRemoteCart } from "@/services/cart.service";
-import { getProducts } from "@/services/product.service";
+import { getMyOrders, getOrderDetails } from "@/services/order.service";
+import { getProductDetails } from "@/services/product.service";
 import {
   createReview,
   getProductRatingSummary,
   getProductReviews,
 } from "@/services/review.service";
 import { addToWishlist, removeFromWishlist } from "@/services/wishlist.service";
-import type { Product, ProductVariant } from "@/types/product.types";
-import { addToStoredCart } from "@/lib/catalog";
-import { useSession } from "@/lib/auth-client";
-import { useAsyncData } from "@/lib/use-async-data";
+import type { Order } from "@/types/order.types";
+import type { ProductVariant } from "@/types/product.types";
+import { reviewSchema, type ReviewFormValues } from "@/validators";
 
-export default function ProductDetailPage() {
+function isPaidOrDeliveredOrder(order: Order): boolean {
+  const paymentStatus = (order.paymentStatus ?? "").toLowerCase();
+  return (
+    paymentStatus === "paid" ||
+    paymentStatus === "success" ||
+    order.status === "delivered"
+  );
+}
+
+function ProductDetailContent() {
   const { id } = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  const urlOrderId = searchParams.get("orderId") ?? "";
+  const toast = useToast();
   const { data: session } = useSession();
   const isAdmin = (session?.user?.role as string | undefined) === "admin";
+  const isCustomer = Boolean(session?.user) && !isAdmin;
 
   const [selectedVariantId, setSelectedVariantId] = useState<string>("");
   const [addedToBag, setAddedToBag] = useState(false);
   const [wishlisted, setWishlisted] = useState(false);
   const [wishlistNotice, setWishlistNotice] = useState<string | null>(null);
-
-  // Review form state
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewSuccess, setReviewSuccess] = useState(false);
-  const [submittingReview, setSubmittingReview] = useState(false);
 
   const fetchProductBundle = useCallback(async () => {
-    const [productsRes, reviews, summary] = await Promise.all([
-      getProducts({ limit: 50 }),
+    const [detailResult, reviews, summary] = await Promise.all([
+      getProductDetails(id).catch(() => null),
       getProductReviews(id).catch(() => []),
       getProductRatingSummary(id).catch(() => null),
     ]);
 
-    const product: Product | null =
-      productsRes.data.products.find((p) => p._id === id || p.slug === id) ??
-      null;
+    const resolvedProductId = detailResult?.product?._id ?? id;
+    let eligibleOrders: Order[] = [];
 
-    return { product, reviews, summary };
-  }, [id]);
+    if (isCustomer) {
+      const ordersRes = await getMyOrders({ page: 1, limit: 30 }).catch(
+        () => null
+      );
+      const paidCandidates = (ordersRes?.orders ?? []).filter(
+        isPaidOrDeliveredOrder
+      );
+
+      if (paidCandidates.length > 0) {
+        const detailedOrders = await Promise.all(
+          paidCandidates
+            .slice(0, 15)
+            .map((o) => getOrderDetails(o._id).catch(() => null))
+        );
+        eligibleOrders = detailedOrders.filter(
+          (o): o is Order =>
+            o !== null &&
+            o.items.some((item) => item.productId === resolvedProductId)
+        );
+      }
+    }
+
+    return {
+      product: detailResult?.product ?? null,
+      store: detailResult?.store ?? detailResult?.product?.store ?? null,
+      category: detailResult?.category ?? detailResult?.product?.category ?? null,
+      reviews,
+      summary,
+      eligibleOrders,
+    };
+  }, [id, isCustomer]);
 
   const { data, error, loading, refetch } = useAsyncData(
     fetchProductBundle,
-    `product:${id}`
+    `product:${id}:${isCustomer ? "customer" : "guest"}`
   );
 
   const product = data?.product ?? null;
+  const sellerStore = data?.store ?? product?.store ?? null;
+  const productCategory = data?.category ?? product?.category ?? null;
+  const eligibleOrders = data?.eligibleOrders ?? [];
+  const defaultOrderId =
+    (urlOrderId &&
+    eligibleOrders.some((order) => order._id === urlOrderId)
+      ? urlOrderId
+      : eligibleOrders[0]?._id) ?? "";
+
   const variants = product?.variants ?? [];
   const activeVariant: ProductVariant | undefined =
     variants.find((v) => v._id === selectedVariantId) ??
     variants.find((v) => v.stock > 0) ??
     variants[0];
+
+  const {
+    control,
+    register,
+    setValue,
+    reset,
+    handleSubmit,
+    formState: { errors: reviewErrors, isSubmitting: submittingReview },
+  } = useForm<ReviewFormValues>({
+    resolver: zodResolver(reviewSchema),
+    resetOptions: { keepDirtyValues: true },
+    values: {
+      orderId: defaultOrderId,
+      rating: 5,
+      title: "",
+      comment: "",
+    },
+  });
+
+  const selectedRating = useWatch({ control, name: "rating" });
 
   const handleAddToCart = async () => {
     if (!product || !activeVariant) return;
@@ -83,6 +156,7 @@ export default function ProductDetailPage() {
         // Preserved in local bag if offline/unauthenticated.
       }
     }
+    toast.success("Added to bag", product.name);
     setTimeout(() => setAddedToBag(false), 1200);
   };
 
@@ -106,30 +180,31 @@ export default function ProductDetailPage() {
     }
   };
 
-  const handleReviewSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!comment.trim()) {
-      setReviewError("Please write a short review comment.");
-      return;
-    }
+  const onSubmitReview = async (values: ReviewFormValues) => {
     setReviewError(null);
     setReviewSuccess(false);
-    setSubmittingReview(true);
     try {
       await createReview({
         productId: product?._id ?? id,
-        rating,
-        comment: comment.trim(),
+        orderId: values.orderId,
+        rating: values.rating,
+        title: values.title.trim(),
+        comment: values.comment.trim(),
       });
-      setComment("");
+      reset({
+        orderId: defaultOrderId,
+        rating: 5,
+        title: "",
+        comment: "",
+      });
       setReviewSuccess(true);
+      toast.success("Review submitted", "Thank you for reviewing this product.");
       refetch();
     } catch (err) {
-      setReviewError(
-        err instanceof Error ? err.message : "Could not submit review."
-      );
-    } finally {
-      setSubmittingReview(false);
+      const msg =
+        err instanceof Error ? err.message : "Could not submit review.";
+      setReviewError(msg);
+      toast.error("Review failed", msg);
     }
   };
 
@@ -153,9 +228,8 @@ export default function ProductDetailPage() {
         <div className="mt-6 h-96 animate-pulse rounded-3xl bg-white border border-zinc-200" />
       ) : error ? (
         <EmptyStateCard
-          icon={<ShoppingBag className="h-5 w-5 text-indigo-600" />}
-          title="Product details are currently unavailable"
-          description="We couldn&apos;t load this product right now. Please refresh or explore other items in our catalog."
+          title="Product details aren't available yet"
+          description="This item may no longer be published or your catalog isn't reachable right now. Try refreshing or browse all products."
           onRetry={refetch}
           actionHref="/products"
           actionLabel="Browse Products"
@@ -184,6 +258,14 @@ export default function ProductDetailPage() {
             <div className="flex flex-col justify-between lg:col-span-6">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {productCategory && (
+                    <Link
+                      href={`/products?categoryId=${productCategory._id}`}
+                      className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-indigo-700 hover:bg-indigo-100"
+                    >
+                      {productCategory.name}
+                    </Link>
+                  )}
                   {product?.brand && (
                     <span className="rounded-full bg-zinc-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-700">
                       {product.brand}
@@ -212,15 +294,53 @@ export default function ProductDetailPage() {
                     "Product details will populate when matching your catalog backend."}
                 </p>
 
+                {sellerStore && (
+                  <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-950 text-amber-400">
+                        {sellerStore.logo ? (
+                          <Image
+                            src={sellerStore.logo}
+                            alt={sellerStore.name}
+                            width={44}
+                            height={44}
+                            unoptimized
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <StoreIcon className="h-5 w-5" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                          Sold by Seller Store
+                        </p>
+                        <Link
+                          href={`/stores/${sellerStore.slug}`}
+                          className="block truncate text-sm font-bold text-zinc-950 hover:text-indigo-600"
+                        >
+                          {sellerStore.name}
+                        </Link>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/stores/${sellerStore.slug}`}
+                      className="inline-flex h-8 shrink-0 items-center rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 transition-colors"
+                    >
+                      Visit Store
+                    </Link>
+                  </div>
+                )}
+
                 {effectivePrice !== undefined && activeVariant && (
                   <div className="mt-5 flex items-baseline gap-3">
                     <span className="text-3xl font-bold text-zinc-950">
-                      ${effectivePrice.toFixed(2)}
+                      {formatCurrency(effectivePrice)}
                     </span>
                     {activeVariant.discountPrice !== undefined &&
                       activeVariant.discountPrice < activeVariant.price && (
                         <span className="text-base text-zinc-400 line-through">
-                          ${activeVariant.price.toFixed(2)}
+                          {formatCurrency(activeVariant.price)}
                         </span>
                       )}
                     <span
@@ -256,8 +376,10 @@ export default function ProductDetailPage() {
                                 : "border-zinc-200 bg-zinc-50 text-zinc-800 hover:border-zinc-300"
                             }`}
                           >
-                            {variant.sku} · $
-                            {(variant.discountPrice ?? variant.price).toFixed(2)}
+                            {variant.sku} ·{" "}
+                            {formatCurrency(
+                              variant.discountPrice ?? variant.price
+                            )}
                           </button>
                         );
                       })}
@@ -344,7 +466,10 @@ export default function ProductDetailPage() {
           </div>
 
           {/* Reviews & Rating Summary */}
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div
+            id="write-review"
+            className="grid grid-cols-1 gap-8 lg:grid-cols-12"
+          >
             <section className="rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs lg:col-span-5 h-fit space-y-5">
               <h2 className="text-lg font-bold text-zinc-950">
                 {isAdmin ? "Review Moderation" : "Write a Review"}
@@ -364,6 +489,33 @@ export default function ProductDetailPage() {
                     Open Review Moderation
                   </Link>
                 </div>
+              ) : !session?.user ? (
+                <div className="space-y-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-600">
+                  <p>
+                    Sign in to your customer account to review products you have
+                    purchased and paid for.
+                  </p>
+                  <Link
+                    href={`/sign-in?callbackUrl=${encodeURIComponent(`/products/${id}`)}`}
+                    className="inline-flex h-9 items-center rounded-full bg-zinc-950 px-4 font-semibold text-white hover:bg-zinc-800 transition-colors"
+                  >
+                    Sign in to Review
+                  </Link>
+                </div>
+              ) : eligibleOrders.length === 0 ? (
+                <div className="space-y-4 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 text-xs text-amber-900">
+                  <p className="font-semibold">Verified purchase required</p>
+                  <p className="leading-relaxed text-amber-800">
+                    Reviews can be submitted once you have a paid or delivered
+                    order containing this product.
+                  </p>
+                  <Link
+                    href="/orders"
+                    className="inline-flex h-9 items-center rounded-full bg-zinc-950 px-4 font-semibold text-white hover:bg-zinc-800 transition-colors"
+                  >
+                    View My Orders
+                  </Link>
+                </div>
               ) : (
                 <>
                   {reviewSuccess && (
@@ -377,7 +529,36 @@ export default function ProductDetailPage() {
                     </p>
                   )}
 
-                  <form onSubmit={handleReviewSubmit} className="space-y-4">
+                  <form
+                    onSubmit={handleSubmit(onSubmitReview)}
+                    noValidate
+                    className="space-y-4"
+                  >
+                    <div>
+                      <label
+                        htmlFor="review-order"
+                        className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                      >
+                        Verified Paid Order
+                      </label>
+                      <select
+                        id="review-order"
+                        {...register("orderId")}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-semibold text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
+                      >
+                        {eligibleOrders.map((ord) => (
+                          <option key={ord._id} value={ord._id}>
+                            Order #{ord.orderNumber} · {formatCurrency(ord.total)}
+                          </option>
+                        ))}
+                      </select>
+                      {reviewErrors.orderId && (
+                        <p className="mt-1 text-xs text-rose-600">
+                          {reviewErrors.orderId.message}
+                        </p>
+                      )}
+                    </div>
+
                     <div>
                       <span className="block text-xs font-semibold uppercase tracking-wider text-zinc-600">
                         Rating
@@ -387,13 +568,15 @@ export default function ProductDetailPage() {
                           <button
                             key={star}
                             type="button"
-                            onClick={() => setRating(star)}
+                            onClick={() =>
+                              setValue("rating", star, { shouldValidate: true })
+                            }
                             aria-label={`Rate ${star} stars`}
                             className="p-1"
                           >
                             <Star
                               className={`h-5 w-5 ${
-                                star <= rating
+                                star <= (selectedRating ?? 5)
                                   ? "fill-amber-400 text-amber-400"
                                   : "text-zinc-300"
                               }`}
@@ -401,6 +584,27 @@ export default function ProductDetailPage() {
                           </button>
                         ))}
                       </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="review-title"
+                        className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                      >
+                        Review Title
+                      </label>
+                      <input
+                        id="review-title"
+                        type="text"
+                        placeholder="Great quality and fast delivery"
+                        {...register("title")}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
+                      />
+                      {reviewErrors.title && (
+                        <p className="mt-1 text-xs text-rose-600">
+                          {reviewErrors.title.message}
+                        </p>
+                      )}
                     </div>
 
                     <div>
@@ -413,11 +617,15 @@ export default function ProductDetailPage() {
                       <textarea
                         id="review-comment"
                         rows={3}
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
+                        {...register("comment")}
                         placeholder="Share your thoughts on quality, fit, and performance..."
                         className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
                       />
+                      {reviewErrors.comment && (
+                        <p className="mt-1 text-xs text-rose-600">
+                          {reviewErrors.comment.message}
+                        </p>
+                      )}
                     </div>
 
                     <button
@@ -475,10 +683,15 @@ export default function ProductDetailPage() {
                           ))}
                         </div>
                         <span className="text-[11px] text-zinc-400">
-                          {new Date(review.createdAt).toLocaleDateString()}
+                          {formatDate(review.createdAt)}
                         </span>
                       </div>
-                      <p className="mt-2 text-sm text-zinc-700">
+                      {review.title && (
+                        <p className="mt-2 text-sm font-semibold text-zinc-950">
+                          {review.title}
+                        </p>
+                      )}
+                      <p className="mt-1 text-sm text-zinc-700">
                         {review.comment}
                       </p>
                     </li>
@@ -490,5 +703,19 @@ export default function ProductDetailPage() {
         </div>
       )}
     </main>
+  );
+}
+
+export default function ProductDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+          <div className="h-96 animate-pulse rounded-3xl border border-zinc-200 bg-white" />
+        </main>
+      }
+    >
+      <ProductDetailContent />
+    </Suspense>
   );
 }

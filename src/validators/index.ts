@@ -220,7 +220,9 @@ export const couponSchema = z.object({
 export type CouponFormValues = z.infer<typeof couponSchema>;
 
 export const reviewSchema = z.object({
+  orderId: z.string().trim().min(1, "Please select a paid order to review."),
   rating: z.number().int().min(1).max(5),
+  title: z.string().trim().min(2, "Please enter a short review title."),
   comment: z.string().trim().min(3, "Please enter a brief review comment."),
 });
 

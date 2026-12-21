@@ -135,7 +135,12 @@ export default function AdminReviewsPage() {
                     {review.status}
                   </span>
                 </div>
-                <p className="mt-1.5 text-sm text-zinc-800">{review.comment}</p>
+                {review.title && (
+                  <p className="mt-1.5 text-sm font-semibold text-zinc-950">
+                    {review.title}
+                  </p>
+                )}
+                <p className="mt-1 text-sm text-zinc-800">{review.comment}</p>
                 <p className="mt-1 text-xs text-zinc-400">
                   Product: {review.productId} ·{" "}
                   {new Date(review.createdAt).toLocaleDateString()}

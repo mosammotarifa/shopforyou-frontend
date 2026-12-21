@@ -19,7 +19,13 @@ export const getProductReviews = async (
       fallbackError: "Failed to fetch product reviews",
     },
   );
-  return result.data;
+  if (Array.isArray(result?.data)) {
+    return result.data;
+  }
+  if (result?.data && Array.isArray(result.data.reviews)) {
+    return result.data.reviews;
+  }
+  return [];
 };
 
 export const getProductRatingSummary = async (
@@ -33,7 +39,11 @@ export const getProductRatingSummary = async (
       fallbackError: "Failed to fetch product rating summary",
     },
   );
-  return result.data;
+  return {
+    ...result.data,
+    ratingCounts:
+      result.data.ratingCounts ?? result.data.distribution ?? undefined,
+  };
 };
 
 export const createReview = async (

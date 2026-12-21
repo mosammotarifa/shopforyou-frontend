@@ -1,4 +1,8 @@
 import { apiRequest } from "@/lib/api";
+import {
+  enrichProductsWithStores,
+  getProducts,
+} from "@/services/product.service";
 import type {
   CreateStoreInput,
   MyStoreResponse,
@@ -8,12 +12,30 @@ import type {
 } from "@/types/store.types";
 
 export const getStores = async (): Promise<Store[]> => {
-  const result = await apiRequest<StoreResponse>("/stores", {
-    method: "GET",
-    includeCredentials: false,
-    fallbackError: "Failed to fetch stores",
-  });
-  return result.data;
+  try {
+    const result = await apiRequest<StoreResponse>("/stores", {
+      method: "GET",
+      includeCredentials: false,
+      fallbackError: "Failed to fetch stores",
+    });
+    if (Array.isArray(result.data)) {
+      return result.data;
+    }
+  } catch {
+    // Public catalog derives active storefront summaries via product details when /stores is absent.
+  }
+
+  const productRes = await getProducts({ limit: 100 });
+  const { stores } = await enrichProductsWithStores(productRes.data.products);
+  return stores.map((store) => ({
+    _id: store._id,
+    name: store.name,
+    slug: store.slug,
+    logo: store.logo,
+    description: store.description,
+    status: "approved",
+    createdAt: "",
+  }));
 };
 
 export const getMyStore = async (): Promise<Store> => {

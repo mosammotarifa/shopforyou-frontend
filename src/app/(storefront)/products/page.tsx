@@ -24,6 +24,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Star,
+  Store as StoreIcon,
   Tag,
   X,
 } from "lucide-react";
@@ -33,10 +34,19 @@ import { formatCurrency } from "@/lib/utils";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getCategories } from "@/services/category.service";
 import { addToCart as addToRemoteCart } from "@/services/cart.service";
-import { getProducts } from "@/services/product.service";
+import {
+  enrichProductsWithStores,
+  getProducts,
+} from "@/services/product.service";
+import { getStores } from "@/services/store.service";
 import { addToWishlist, removeFromWishlist } from "@/services/wishlist.service";
 import type { Category } from "@/types/category.types";
-import type { Product, ProductFilters, ProductVariant } from "@/types/product.types";
+import type {
+  Product,
+  ProductFilters,
+  ProductStoreSummary,
+  ProductVariant,
+} from "@/types/product.types";
 import {
   addToStoredCart,
   getServerWishlistSnapshot,
@@ -69,6 +79,7 @@ function ProductsListingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const categoryId = searchParams.get("categoryId") ?? "";
+  const storeId = searchParams.get("storeId") ?? "";
   const urlSearch = searchParams.get("search") ?? "";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
@@ -83,6 +94,7 @@ function ProductsListingContent() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState<boolean>(true);
+  const [stores, setStores] = useState<ProductStoreSummary[]>([]);
   const [reloadToken, setReloadToken] = useState<number>(0);
 
   const [productState, setProductState] = useState<{
@@ -116,22 +128,27 @@ function ProductsListingContent() {
     return () => clearTimeout(timer);
   }, [searchInput, brandInput]);
 
-  // Fetch categories once
+  // Fetch categories and seller stores once
   useEffect(() => {
     let cancelled = false;
-    getCategories()
-      .then((data) => {
-        if (!cancelled) {
-          setCategories(data.filter((cat) => cat.isActive));
-          setCategoriesLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setCategories([]);
-          setCategoriesLoading(false);
-        }
-      });
+    Promise.all([
+      getCategories().catch(() => []),
+      getStores().catch(() => []),
+    ]).then(([categoryList, storeList]) => {
+      if (!cancelled) {
+        setCategories(categoryList.filter((cat) => cat.isActive));
+        setStores(
+          storeList.map((s) => ({
+            _id: s._id,
+            name: s.name,
+            slug: s.slug,
+            logo: s.logo,
+            description: s.description,
+          }))
+        );
+        setCategoriesLoading(false);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -144,6 +161,7 @@ function ProductsListingContent() {
       search: debouncedSearch || undefined,
       brand: debouncedBrand || undefined,
       categoryId: categoryId || undefined,
+      storeId: storeId || undefined,
       minPrice:
         parsedMin !== undefined && !Number.isNaN(parsedMin)
           ? parsedMin
@@ -153,30 +171,56 @@ function ProductsListingContent() {
           ? parsedMax
           : undefined,
       sort: sort || undefined,
-      page,
-      limit: ITEMS_PER_PAGE,
+      page: storeId ? 1 : page,
+      limit: storeId ? 100 : ITEMS_PER_PAGE,
     };
   }, [
     debouncedSearch,
     debouncedBrand,
     categoryId,
+    storeId,
     minPrice,
     maxPrice,
     sort,
     page,
   ]);
 
-  const requestKey = `${JSON.stringify(filters)}:${reloadToken}`;
+  const requestKey = `${JSON.stringify(filters)}:${storeId}:${page}:${reloadToken}`;
 
   useEffect(() => {
     let cancelled = false;
     getProducts(filters)
-      .then((response) => {
+      .then(async (response) => {
+        const { products: enrichedProducts, stores: resolvedStores } =
+          await enrichProductsWithStores(response.data.products);
+        const filteredByStore = storeId
+          ? enrichedProducts.filter((p) => p.storeId === storeId)
+          : enrichedProducts;
+        const nextTotal = storeId
+          ? filteredByStore.length
+          : response.data.total;
+        const nextTotalPages = storeId
+          ? Math.max(1, Math.ceil(filteredByStore.length / ITEMS_PER_PAGE))
+          : Math.max(1, response.data.totalPages || 1);
+        const visibleProducts = storeId
+          ? filteredByStore.slice(
+              (page - 1) * ITEMS_PER_PAGE,
+              page * ITEMS_PER_PAGE
+            )
+          : enrichedProducts;
+
         if (!cancelled) {
+          if (resolvedStores.length > 0) {
+            setStores((prev) => {
+              const merged = new Map(prev.map((s) => [s._id, s]));
+              resolvedStores.forEach((s) => merged.set(s._id, s));
+              return Array.from(merged.values());
+            });
+          }
           setProductState({
-            products: response.data.products,
-            total: response.data.total,
-            totalPages: Math.max(1, response.data.totalPages || 1),
+            products: visibleProducts,
+            total: nextTotal,
+            totalPages: nextTotalPages,
             error: null,
             resolvedKey: requestKey,
           });
@@ -200,13 +244,14 @@ function ProductsListingContent() {
     return () => {
       cancelled = true;
     };
-  }, [filters, requestKey]);
+  }, [filters, page, requestKey, storeId]);
 
   const loading = productState.resolvedKey !== requestKey;
   const { products, total, totalPages, error } = productState;
 
   const updateUrlParams = (updates: {
     categoryId?: string | null;
+    storeId?: string | null;
     search?: string | null;
     page?: number | null;
   }) => {
@@ -217,6 +262,14 @@ function ProductsListingContent() {
         next.set("categoryId", updates.categoryId);
       } else {
         next.delete("categoryId");
+      }
+    }
+
+    if (updates.storeId !== undefined) {
+      if (updates.storeId) {
+        next.set("storeId", updates.storeId);
+      } else {
+        next.delete("storeId");
       }
     }
 
@@ -244,6 +297,10 @@ function ProductsListingContent() {
     updateUrlParams({ categoryId: nextCategoryId || null, page: 1 });
   };
 
+  const setStoreId = (nextStoreId: string) => {
+    updateUrlParams({ storeId: nextStoreId || null, page: 1 });
+  };
+
   const setPage = (nextPage: number | ((prev: number) => number)) => {
     const resolved =
       typeof nextPage === "function" ? nextPage(page) : nextPage;
@@ -256,9 +313,20 @@ function ProductsListingContent() {
     return map;
   }, [categories]);
 
+  const storeMap = useMemo(() => {
+    const map = new Map<string, ProductStoreSummary>();
+    stores.forEach((s) => map.set(s._id, s));
+    return map;
+  }, [stores]);
+
   const activeCategory = useMemo(
     () => categories.find((cat) => cat._id === categoryId) ?? null,
     [categories, categoryId]
+  );
+
+  const activeStore = useMemo(
+    () => stores.find((s) => s._id === storeId) ?? null,
+    [stores, storeId]
   );
 
   const resetFilters = () => {
@@ -311,6 +379,7 @@ function ProductsListingContent() {
     searchInput.trim() !== "" ||
     brandInput.trim() !== "" ||
     categoryId !== "" ||
+    storeId !== "" ||
     minPrice !== "" ||
     maxPrice !== "" ||
     sort !== "";
@@ -492,6 +561,48 @@ function ProductsListingContent() {
                 )}
               </div>
             </div>
+
+            {/* Seller / Store Filter */}
+            {stores.length > 0 && (
+              <div className="border-t border-zinc-100 pt-5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  Seller Store
+                </h3>
+                <div className="mt-3 max-h-48 space-y-1 overflow-y-auto pr-1">
+                  <button
+                    type="button"
+                    onClick={() => setStoreId("")}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${
+                      storeId === ""
+                        ? "bg-zinc-950 text-white"
+                        : "text-zinc-700 hover:bg-zinc-100"
+                    }`}
+                  >
+                    <span>All Sellers</span>
+                  </button>
+                  {stores.map((store) => {
+                    const active = storeId === store._id;
+                    return (
+                      <button
+                        key={store._id}
+                        type="button"
+                        onClick={() => setStoreId(store._id)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${
+                          active
+                            ? "bg-zinc-950 text-white"
+                            : "text-zinc-700 hover:bg-zinc-100"
+                        }`}
+                      >
+                        <span className="truncate">{store.name}</span>
+                        {active && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Brand Filter */}
             <div className="border-t border-zinc-100 pt-5">
@@ -679,6 +790,16 @@ function ProductsListingContent() {
                   <X className="h-3 w-3 text-zinc-400" />
                 </button>
               )}
+              {storeId && (
+                <button
+                  type="button"
+                  onClick={() => setStoreId("")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                >
+                  Seller: {activeStore?.name ?? storeId}
+                  <X className="h-3 w-3 text-zinc-400" />
+                </button>
+              )}
               {debouncedSearch && (
                 <button
                   type="button"
@@ -813,6 +934,9 @@ function ProductsListingContent() {
                   const isAdded = recentlyAddedId === product._id;
                   const categoryLabel =
                     categoryNameMap.get(product.categoryId) || product.brand;
+                  const sellerStore =
+                    product.store ??
+                    (product.storeId ? storeMap.get(product.storeId) : undefined);
 
                   return (
                     <article
@@ -900,6 +1024,25 @@ function ProductsListingContent() {
                         <p className="mt-1 min-h-[2.25rem] text-xs leading-relaxed text-zinc-500 line-clamp-2">
                           {product.description}
                         </p>
+
+                        <div className="mt-3">
+                          {sellerStore ? (
+                            <Link
+                              href={`/stores/${sellerStore.slug}`}
+                              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-zinc-200/80 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700 transition-colors"
+                            >
+                              <StoreIcon className="h-3 w-3 shrink-0 text-amber-600" />
+                              <span className="truncate">
+                                Sold by {sellerStore.name}
+                              </span>
+                            </Link>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/80 bg-zinc-50 px-2.5 py-1 text-[11px] font-medium text-zinc-500">
+                              <StoreIcon className="h-3 w-3 shrink-0 text-zinc-400" />
+                              Verified Seller
+                            </span>
+                          )}
+                        </div>
 
                         <div className="mt-auto border-t border-zinc-100 pt-4">
                           <div className="flex items-baseline justify-between gap-2">

@@ -7,6 +7,7 @@ import {
   XCircle,
 } from "lucide-react";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
+import { getAllStores } from "@/services/admin-store.service";
 import {
   approveProduct,
   getPendingProducts,
@@ -15,7 +16,19 @@ import {
 import { useAsyncData } from "@/lib/use-async-data";
 
 export default function AdminProductsPage() {
-  const fetchPending = useCallback(() => getPendingProducts(), []);
+  const fetchPending = useCallback(async () => {
+    const [pendingRes, storesRes] = await Promise.all([
+      getPendingProducts(),
+      getAllStores().catch(() => null),
+    ]);
+    const storeNameMap = new Map(
+      (storesRes?.data ?? []).map((s) => [s._id, s.name])
+    );
+    return {
+      ...pendingRes,
+      storeNameMap,
+    };
+  }, []);
   const { data: res, error, loading, refetch } = useAsyncData(
     fetchPending,
     "admin-pending-products"
@@ -132,7 +145,10 @@ export default function AdminProductsPage() {
                   </p>
                   <p className="mt-0.5 text-xs text-zinc-500">
                     {product.brand || "Unbranded"} · {(product.variants ?? []).length}{" "}
-                    variant(s) · Store: {product.storeId}
+                    variant(s) · Store:{" "}
+                    <span className="font-medium text-zinc-700">
+                      {res?.storeNameMap.get(product.storeId) || product.storeId}
+                    </span>
                   </p>
                 </div>
 

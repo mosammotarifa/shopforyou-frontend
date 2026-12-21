@@ -21,9 +21,13 @@ import {
 import { useSession } from "@/lib/auth-client";
 import { addToCart as addToRemoteCart } from "@/services/cart.service";
 import { getCategories } from "@/services/category.service";
-import { getProducts } from "@/services/product.service";
+import {
+  enrichProductsWithStores,
+  getProducts,
+} from "@/services/product.service";
 import { getStores } from "@/services/store.service";
 import { useAsyncData } from "@/lib/use-async-data";
+import { formatCurrency } from "@/lib/utils";
 import {
   addToStoredCart,
   getServerWishlistSnapshot,
@@ -77,9 +81,13 @@ export default function Home() {
       getStores().catch(() => []),
     ]);
 
+    const { products: enrichedProducts } = await enrichProductsWithStores(
+      productsRes?.data.products ?? []
+    );
+
     return {
       categories: categories.filter((c) => c.isActive).slice(0, 4),
-      products: productsRes?.data.products ?? [],
+      products: enrichedProducts,
       stores: stores.filter((s) => s.status === "approved").slice(0, 3),
     };
   }, []);
@@ -235,6 +243,15 @@ export default function Home() {
                     >
                       {spotlightProduct.name}
                     </Link>
+                    {spotlightProduct.store && (
+                      <Link
+                        href={`/stores/${spotlightProduct.store.slug}`}
+                        className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-amber-300 hover:underline"
+                      >
+                        <StoreIcon className="h-3.5 w-3.5" />
+                        Sold by {spotlightProduct.store.name}
+                      </Link>
+                    )}
                   </div>
                   <div className="shrink-0 text-right">
                     {spotlightVariant.discountPrice !== undefined &&
@@ -582,16 +599,26 @@ export default function Home() {
                       {product.name}
                     </Link>
 
-                    <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-                      <div className="flex items-baseline gap-2">
+                    {product.store && (
+                      <Link
+                        href={`/stores/${product.store.slug}`}
+                        className="mt-2 inline-flex max-w-full items-center gap-1.5 self-start rounded-full border border-zinc-200/80 bg-zinc-50 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:border-indigo-200 hover:bg-indigo-50/60 hover:text-indigo-700"
+                      >
+                        <StoreIcon className="h-3 w-3 shrink-0 text-amber-600" />
+                        <span className="truncate">{product.store.name}</span>
+                      </Link>
+                    )}
+
+                    <div className="mt-auto border-t border-zinc-100 pt-3">
+                      <div className="flex flex-wrap items-baseline gap-2">
                         {price !== undefined ? (
                           <>
                             <span className="text-lg font-bold text-zinc-950">
-                              ${price.toFixed(2)}
+                              {formatCurrency(price)}
                             </span>
                             {hasDiscount && variant && (
                               <span className="text-xs text-zinc-400 line-through">
-                                ${variant.price.toFixed(2)}
+                                {formatCurrency(variant.price)}
                               </span>
                             )}
                           </>
@@ -600,38 +627,40 @@ export default function Home() {
                         )}
                       </div>
 
-                      {isAdmin ? (
-                        <Link
-                          href={`/products/${product._id}`}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition-colors"
-                        >
-                          View
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!variant || variant.stock <= 0}
-                          onClick={() => variant && handleAdd(product, variant)}
-                          className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 ${
-                            isAdded
-                              ? "bg-emerald-600"
-                              : "bg-zinc-950 hover:bg-zinc-800"
-                          }`}
-                        >
-                          {isAdded ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              Added
-                            </>
-                          ) : (
-                            <>
-                              <ShoppingBag className="h-3.5 w-3.5" />
-                              Add
-                            </>
-                          )}
-                        </button>
-                      )}
+                      <div className="mt-2.5">
+                        {isAdmin ? (
+                          <Link
+                            href={`/products/${product._id}`}
+                            className="inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition-colors"
+                          >
+                            View Details
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!variant || variant.stock <= 0}
+                            onClick={() => variant && handleAdd(product, variant)}
+                            className={`inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 ${
+                              isAdded
+                                ? "bg-emerald-600"
+                                : "bg-zinc-950 hover:bg-zinc-800"
+                            }`}
+                          >
+                            {isAdded ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" />
+                                Added
+                              </>
+                            ) : (
+                              <>
+                                <ShoppingBag className="h-3.5 w-3.5 text-amber-400" />
+                                Add to Cart
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </article>

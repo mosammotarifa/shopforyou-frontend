@@ -25,14 +25,24 @@ export function normalizeOrder(
 ): Order {
   const status = order.status ?? order.orderStatus ?? "pending";
   const shippingCost = order.shippingCost ?? order.shippingFee ?? 0;
-  const total = order.total ?? order.totalAmount ?? 0;
+  const total = order.total ?? order.totalAmount ?? order.subtotal ?? 0;
   const rawItems =
     Array.isArray(order.items) && order.items.length > 0
       ? order.items
       : fallbackItems;
+  const populatedOrder =
+    order.orderId && typeof order.orderId === "object" ? order.orderId : null;
+  const orderNumber =
+    order.orderNumber ??
+    populatedOrder?.orderNumber ??
+    (typeof order.orderId === "string"
+      ? order.orderId
+      : populatedOrder?._id) ??
+    order._id;
 
   return {
     ...order,
+    orderNumber,
     status,
     orderStatus: status,
     items: rawItems.map(normalizeOrderItem),
@@ -45,12 +55,30 @@ export function normalizeOrder(
 
 function unwrapOrderPayload(payload: Order | OrderDetailsData): Order {
   if (payload && typeof payload === "object" && "order" in payload) {
-    const subOrderItems = Array.isArray(payload.subOrders)
-      ? payload.subOrders.flatMap((so) =>
-          Array.isArray(so.items) ? so.items : [],
-        )
+    const sellers = Array.isArray(payload.sellers) ? payload.sellers : [];
+    const sellerStoreMap = new Map(
+      sellers
+        .filter((s) => s.sellerId && s.store)
+        .map((s) => [s.sellerId, s.store]),
+    );
+
+    const subOrders = Array.isArray(payload.subOrders)
+      ? payload.subOrders.map((so) => ({
+          ...so,
+          items: Array.isArray(so.items) ? so.items.map(normalizeOrderItem) : [],
+          store:
+            so.store ??
+            (so.sellerId ? sellerStoreMap.get(so.sellerId) : undefined),
+        }))
       : [];
-    return normalizeOrder(payload.order, subOrderItems);
+
+    const subOrderItems = subOrders.flatMap((so) => so.items);
+    const normalized = normalizeOrder(payload.order, subOrderItems);
+    return {
+      ...normalized,
+      subOrders,
+      sellers,
+    };
   }
   return normalizeOrder(payload);
 }

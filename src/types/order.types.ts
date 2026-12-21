@@ -27,11 +27,24 @@ export interface OrderItem {
   subtotal?: number;
 }
 
+export interface OrderSellerStore {
+  _id: string;
+  name: string;
+  slug: string;
+  logo?: string;
+}
+
+export interface OrderSellerInfo {
+  sellerId: string;
+  store?: OrderSellerStore;
+}
+
 export interface SubOrder {
   _id: string;
   orderId: string;
   sellerId?: string;
   storeId?: string;
+  store?: OrderSellerStore;
   items: OrderItem[];
   subtotal: number;
   shippingFee?: number;
@@ -40,14 +53,27 @@ export interface SubOrder {
   status: OrderStatus;
 }
 
+export interface OrderShippingAddress {
+  fullName?: string;
+  phone?: string;
+  division?: string;
+  district?: string;
+  area?: string;
+  streetAddress?: string;
+}
+
 export interface Order {
   _id: string;
+  orderId?: string | { _id?: string; orderNumber?: string };
   orderNumber: string;
   status: OrderStatus;
   orderStatus?: OrderStatus;
   paymentMethod?: CheckoutPaymentMethod | string;
   paymentStatus?: string;
+  address?: OrderShippingAddress;
   items: OrderItem[];
+  subOrders?: SubOrder[];
+  sellers?: OrderSellerInfo[];
   subtotal: number;
   discount: number;
   shippingCost: number;
@@ -67,6 +93,7 @@ export interface OrderFilters {
 export interface OrderDetailsData {
   order: Order;
   subOrders?: SubOrder[];
+  sellers?: OrderSellerInfo[];
 }
 
 export interface OrderResponse {

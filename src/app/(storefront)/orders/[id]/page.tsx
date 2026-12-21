@@ -9,8 +9,10 @@ import {
   CreditCard,
   Loader2,
   RotateCcw,
+  Store as StoreIcon,
   XCircle,
 } from "lucide-react";
+import StatusBadge from "@/components/ui/StatusBadge";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { cancelMyOrder, getOrderDetails } from "@/services/order.service";
 import { getMyPayments, initiatePayment } from "@/services/payment.service";
@@ -254,35 +256,110 @@ export default function OrderDetailPage() {
             </form>
           )}
 
-          {/* Line Items */}
-          <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">
-              Items ({order.items.length})
-            </h2>
-            <ul className="mt-3 divide-y divide-zinc-100 rounded-2xl border border-zinc-200/80 px-4">
-              {order.items.map((item, idx) => (
-                <li
-                  key={`${item.productId}-${item.variantId}-${idx}`}
-                  className="flex items-center justify-between gap-4 py-3.5 text-sm"
-                >
-                  <div>
-                    <Link
-                      href={`/products/${item.productId}`}
-                      className="font-semibold text-zinc-950 hover:text-indigo-600"
-                    >
-                      {item.productName}
-                    </Link>
-                    <p className="text-xs text-zinc-500">
-                      Qty: {item.quantity} × {formatCurrency(item.price)}
-                    </p>
+          {/* Line Items Grouped by Seller Store */}
+          {order.subOrders && order.subOrders.length > 0 ? (
+            <div className="space-y-4">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">
+                Items by Seller ({order.items.length})
+              </h2>
+              {order.subOrders.map((sub) => {
+                const canReviewOrder =
+                  order.paymentStatus === "paid" ||
+                  order.paymentStatus === "success" ||
+                  order.status === "delivered";
+
+                return (
+                  <div
+                    key={sub._id}
+                    className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50/70 px-4 py-3">
+                      <div className="flex items-center gap-2 text-xs">
+                        <StoreIcon className="h-3.5 w-3.5 text-amber-600" />
+                        <span className="text-zinc-500">Sold by</span>
+                        {sub.store ? (
+                          <Link
+                            href={`/stores/${sub.store.slug}`}
+                            className="font-bold text-zinc-950 hover:text-indigo-600"
+                          >
+                            {sub.store.name}
+                          </Link>
+                        ) : (
+                          <span className="font-semibold text-zinc-800">
+                            Seller #{sub.sellerId ?? sub.storeId ?? sub._id}
+                          </span>
+                        )}
+                      </div>
+                      <StatusBadge status={sub.status} />
+                    </div>
+                    <ul className="divide-y divide-zinc-100 px-4">
+                      {sub.items.map((item, idx) => (
+                        <li
+                          key={`${item.productId}-${item.variantId}-${idx}`}
+                          className="flex flex-wrap items-center justify-between gap-4 py-3.5 text-sm"
+                        >
+                          <div>
+                            <Link
+                              href={`/products/${item.productId}`}
+                              className="font-semibold text-zinc-950 hover:text-indigo-600"
+                            >
+                              {item.productName}
+                            </Link>
+                            <p className="text-xs text-zinc-500">
+                              {item.sku ? `SKU: ${item.sku} · ` : ""}Qty:{" "}
+                              {item.quantity} × {formatCurrency(item.price)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            {canReviewOrder && (
+                              <Link
+                                href={`/products/${item.productId}?orderId=${order._id}#write-review`}
+                                className="inline-flex h-8 items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+                              >
+                                Write Review
+                              </Link>
+                            )}
+                            <span className="font-bold text-zinc-950">
+                              {formatCurrency(item.total)}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <span className="font-bold text-zinc-950">
-                    {formatCurrency(item.total)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div>
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">
+                Items ({order.items.length})
+              </h2>
+              <ul className="mt-3 divide-y divide-zinc-100 rounded-2xl border border-zinc-200/80 px-4">
+                {order.items.map((item, idx) => (
+                  <li
+                    key={`${item.productId}-${item.variantId}-${idx}`}
+                    className="flex items-center justify-between gap-4 py-3.5 text-sm"
+                  >
+                    <div>
+                      <Link
+                        href={`/products/${item.productId}`}
+                        className="font-semibold text-zinc-950 hover:text-indigo-600"
+                      >
+                        {item.productName}
+                      </Link>
+                      <p className="text-xs text-zinc-500">
+                        Qty: {item.quantity} × {formatCurrency(item.price)}
+                      </p>
+                    </div>
+                    <span className="font-bold text-zinc-950">
+                      {formatCurrency(item.total)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Totals & Payment */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
