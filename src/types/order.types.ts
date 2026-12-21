@@ -6,25 +6,56 @@ export type OrderStatus =
   | "delivered"
   | "cancelled";
 
+export type CheckoutPaymentMethod = "cod" | "online";
+
+export interface CheckoutInput {
+  addressId: string;
+  paymentMethod: CheckoutPaymentMethod;
+  couponCode?: string;
+}
+
 export interface OrderItem {
   productId: string;
   variantId: string;
   productName: string;
+  sku?: string;
+  image?: string;
   quantity: number;
   price: number;
+  unitPrice?: number;
   total: number;
+  subtotal?: number;
+}
+
+export interface SubOrder {
+  _id: string;
+  orderId: string;
+  sellerId?: string;
+  storeId?: string;
+  items: OrderItem[];
+  subtotal: number;
+  shippingFee?: number;
+  discount?: number;
+  totalAmount?: number;
+  status: OrderStatus;
 }
 
 export interface Order {
   _id: string;
   orderNumber: string;
   status: OrderStatus;
+  orderStatus?: OrderStatus;
+  paymentMethod?: CheckoutPaymentMethod | string;
+  paymentStatus?: string;
   items: OrderItem[];
   subtotal: number;
   discount: number;
   shippingCost: number;
+  shippingFee?: number;
   total: number;
+  totalAmount?: number;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface OrderFilters {
@@ -33,10 +64,22 @@ export interface OrderFilters {
   status?: OrderStatus;
 }
 
+export interface OrderDetailsData {
+  order: Order;
+  subOrders?: SubOrder[];
+}
+
 export interface OrderResponse {
   success: boolean;
   message: string;
-  data: Order;
+  data: Order | OrderDetailsData;
+}
+
+export interface OrdersPagination {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export interface OrdersResponse {
@@ -48,5 +91,6 @@ export interface OrdersResponse {
     page: number;
     limit: number;
     totalPages: number;
+    pagination?: Partial<OrdersPagination>;
   };
 }

@@ -12,7 +12,11 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { getMyPayments, getPaymentStatus } from "@/services/payment.service";
+import {
+  getMyPayments,
+  getPaymentStatus,
+  verifyStripeSession,
+} from "@/services/payment.service";
 import type { Payment } from "@/types/payment.types";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { useToast } from "@/hooks/useToast";
@@ -24,29 +28,45 @@ function PaymentsContent() {
   const searchParams = useSearchParams();
   const statusParam = searchParams.get("status")?.toLowerCase() ?? "";
   const paymentIdParam = searchParams.get("paymentId") ?? "";
+  const sessionIdParam =
+    searchParams.get("session_id") ?? searchParams.get("sessionId") ?? "";
 
   const toast = useToast();
-  const [lookupId, setLookupId] = useState(paymentIdParam);
+  const [lookupId, setLookupId] = useState(sessionIdParam || paymentIdParam);
   const [verifying, setVerifying] = useState(false);
   const [verifiedPayment, setVerifiedPayment] = useState<Payment | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const fetchBundle = useCallback(async () => {
-    const [payments, initialVerification] = await Promise.all([
-      getMyPayments(),
-      paymentIdParam
-        ? getPaymentStatus(paymentIdParam).catch(() => null)
-        : Promise.resolve(null),
-    ]);
-    return { payments, initialVerification };
-  }, [paymentIdParam]);
+    let initialVerification: Payment | null = null;
+    let initialVerifyError: string | null = null;
+
+    if (sessionIdParam) {
+      try {
+        initialVerification = await verifyStripeSession(sessionIdParam);
+      } catch (err) {
+        initialVerifyError =
+          err instanceof Error
+            ? err.message
+            : "Could not verify Stripe session.";
+      }
+    } else if (paymentIdParam) {
+      initialVerification = await getPaymentStatus(paymentIdParam).catch(
+        () => null
+      );
+    }
+
+    const payments = await getMyPayments();
+    return { payments, initialVerification, initialVerifyError };
+  }, [paymentIdParam, sessionIdParam]);
 
   const { data, error, loading, refetch } = useAsyncData(
     fetchBundle,
-    `customer-payments:${paymentIdParam}`
+    `customer-payments:${sessionIdParam}:${paymentIdParam}`
   );
 
   const activeVerification = verifiedPayment ?? data?.initialVerification ?? null;
+  const activeVerifyError = verifyError ?? data?.initialVerifyError ?? null;
   const payments = data?.payments ?? [];
 
   const handleVerify = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -57,9 +77,12 @@ function PaymentsContent() {
     setVerifyError(null);
     setVerifying(true);
     try {
-      const result = await getPaymentStatus(id);
+      const result = id.startsWith("cs_")
+        ? await verifyStripeSession(id)
+        : await getPaymentStatus(id);
       setVerifiedPayment(result);
       toast.success("Payment verified", `Status: ${result.status}`);
+      refetch();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Could not verify payment.";
@@ -97,14 +120,16 @@ function PaymentsContent() {
       </div>
 
       {/* Checkout Redirect Result Banner */}
-      {statusParam === "success" && (
+      {(statusParam === "success" ||
+        activeVerification?.status === "success" ||
+        activeVerification?.status === "paid") && (
         <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
           <div>
-            <p className="font-semibold">Payment confirmed</p>
+            <p className="font-semibold">Stripe payment confirmed</p>
             <p className="mt-0.5 text-xs text-emerald-800">
               Your transaction completed successfully. You can verify the
-              receipt or track delivery from My Orders.
+              receipt below or track delivery from My Orders.
             </p>
           </div>
         </div>
@@ -151,8 +176,8 @@ function PaymentsContent() {
               type="text"
               value={lookupId}
               onChange={(e) => setLookupId(e.target.value)}
-              placeholder="Enter Payment ID to verify..."
-              aria-label="Payment ID"
+              placeholder="Enter Payment ID or Stripe Session ID (cs_...)..."
+              aria-label="Payment ID or Stripe Session ID"
               className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-3.5 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
             />
           </div>
@@ -166,9 +191,9 @@ function PaymentsContent() {
           </button>
         </form>
 
-        {verifyError && (
+        {activeVerifyError && (
           <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-            {verifyError}
+            {activeVerifyError}
           </p>
         )}
 
@@ -177,14 +202,18 @@ function PaymentsContent() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs font-bold text-zinc-950">
-                  {activeVerification.transactionId || activeVerification._id}
+                  {activeVerification.transactionId ||
+                    activeVerification.paymentId ||
+                    activeVerification._id}
                 </span>
                 <StatusBadge status={activeVerification.status} />
               </div>
               <p className="mt-1 text-xs text-zinc-500">
-                Order {activeVerification.orderId} ·{" "}
-                {activeVerification.paymentMethod.toUpperCase()} ·{" "}
-                {formatDate(activeVerification.createdAt)}
+                Order {activeVerification.orderId || "—"} ·{" "}
+                {(activeVerification.paymentMethod || "stripe").toUpperCase()} ·{" "}
+                {formatDate(
+                  activeVerification.paidAt || activeVerification.createdAt
+                )}
               </p>
             </div>
             <span className="text-base font-bold text-zinc-950">
@@ -236,13 +265,14 @@ function PaymentsContent() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-sm font-bold text-zinc-950">
-                      {payment.transactionId || payment._id}
+                      {payment.transactionId || payment.paymentId || payment._id}
                     </span>
                     <StatusBadge status={payment.status} />
                   </div>
                   <p className="mt-1 text-xs text-zinc-500">
-                    Method: {payment.paymentMethod.toUpperCase()} · Order:{" "}
-                    {payment.orderId} · {formatDate(payment.createdAt)}
+                    Method: {(payment.paymentMethod || "stripe").toUpperCase()} ·
+                    Order: {payment.orderId || "—"} ·{" "}
+                    {formatDate(payment.paidAt || payment.createdAt)}
                   </p>
                 </div>
 

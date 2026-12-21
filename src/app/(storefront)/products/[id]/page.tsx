@@ -16,6 +16,7 @@ import {
   Truck,
 } from "lucide-react";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
+import { addToCart as addToRemoteCart } from "@/services/cart.service";
 import { getProducts } from "@/services/product.service";
 import {
   createReview,
@@ -71,10 +72,17 @@ export default function ProductDetailPage() {
     variants.find((v) => v.stock > 0) ??
     variants[0];
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (!product || !activeVariant) return;
     addToStoredCart(product, activeVariant);
     setAddedToBag(true);
+    if (session?.user && !isAdmin) {
+      try {
+        await addToRemoteCart({ variantId: activeVariant._id, quantity: 1 });
+      } catch {
+        // Preserved in local bag if offline/unauthenticated.
+      }
+    }
     setTimeout(() => setAddedToBag(false), 1200);
   };
 

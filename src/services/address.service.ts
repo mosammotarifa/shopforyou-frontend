@@ -6,12 +6,24 @@ import type {
   AddressesResponse,
 } from "@/types/address.types";
 
+export function normalizeAddress(addr: Address): Address {
+  return {
+    ...addr,
+    label: addr?.label ?? "home",
+    division: addr?.division ?? addr?.state ?? "",
+    district: addr?.district ?? addr?.city ?? "",
+    area: addr?.area ?? "",
+    streetAddress: addr?.streetAddress ?? addr?.addressLine ?? "",
+    postalCode: addr?.postalCode ?? "",
+  };
+}
+
 export const getMyAddresses = async (): Promise<Address[]> => {
   const result = await apiRequest<AddressesResponse>("/addresses", {
     method: "GET",
     fallbackError: "Failed to fetch addresses",
   });
-  return result.data;
+  return Array.isArray(result?.data) ? result.data.map(normalizeAddress) : [];
 };
 
 export const createAddress = async (address: AddressInput): Promise<Address> => {
@@ -20,7 +32,7 @@ export const createAddress = async (address: AddressInput): Promise<Address> => 
     body: address,
     fallbackError: "Failed to create address",
   });
-  return result.data;
+  return normalizeAddress(result.data);
 };
 
 export const updateAddress = async (
@@ -32,7 +44,7 @@ export const updateAddress = async (
     body: address,
     fallbackError: "Failed to update address",
   });
-  return result.data;
+  return normalizeAddress(result.data);
 };
 
 export const deleteAddress = async (id: string): Promise<void> => {

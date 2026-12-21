@@ -141,6 +141,10 @@ export function removeFromStoredCart(
   );
 }
 
+export function clearStoredCart(): StoredCartItem[] {
+  return writeCart([]);
+}
+
 export function readStoredCartCount(): number {
   return readStoredCart().reduce((sum, item) => sum + item.quantity, 0);
 }

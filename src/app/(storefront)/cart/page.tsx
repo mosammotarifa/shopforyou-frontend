@@ -13,11 +13,17 @@ import {
   Ticket,
   Trash2,
 } from "lucide-react";
-import { getCart } from "@/services/cart.service";
+import {
+  getCart,
+  removeCartItem,
+  updateCartItem,
+} from "@/services/cart.service";
 import { applyCoupon } from "@/services/coupon.service";
 import type { AppliedCoupon } from "@/types/coupon.types";
 import { useSession } from "@/lib/auth-client";
 import { useAsyncData } from "@/lib/use-async-data";
+import { useToast } from "@/hooks/useToast";
+import { formatCurrency } from "@/lib/utils";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import {
   getServerCartSnapshot,
@@ -29,9 +35,10 @@ import {
 
 export default function CartPage() {
   const { data: session } = useSession();
+  const toast = useToast();
   const isAdmin = (session?.user?.role as string | undefined) === "admin";
   const fetchCart = useCallback(() => getCart().catch(() => null), []);
-  const { data: remoteCart, loading } = useAsyncData(fetchCart, "cart");
+  const { data: remoteCart, loading, refetch } = useAsyncData(fetchCart, "cart");
 
   const localItems = useSyncExternalStore(
     subscribeStore,
@@ -39,6 +46,7 @@ export default function CartPage() {
     getServerCartSnapshot
   );
 
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(
     null
@@ -52,11 +60,64 @@ export default function CartPage() {
     0
   );
   const subtotal = useRemoteCart
-    ? (remoteCart?.subtotal ?? 0)
+    ? (remoteCart?.totalAmount ?? remoteCart?.subtotal ?? 0)
     : localSubtotal;
   const finalTotal = appliedCoupon
     ? appliedCoupon.discountedSubtotal
     : subtotal;
+
+  const handleRemoteQuantity = async (
+    itemId: string,
+    variantId: string | undefined,
+    productId: string | undefined,
+    nextQty: number
+  ) => {
+    setBusyItemId(itemId);
+    try {
+      if (nextQty <= 0) {
+        await removeCartItem(itemId);
+        if (productId && variantId) {
+          removeFromStoredCart(productId, variantId);
+        }
+      } else {
+        await updateCartItem(itemId, nextQty);
+        if (productId && variantId) {
+          updateStoredCartQuantity(productId, variantId, nextQty);
+        }
+      }
+      refetch();
+    } catch (err) {
+      toast.error(
+        "Could not update cart",
+        err instanceof Error ? err.message : "Failed to update item quantity."
+      );
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  const handleRemoteRemove = async (
+    itemId: string,
+    variantId: string | undefined,
+    productId: string | undefined
+  ) => {
+    setBusyItemId(itemId);
+    try {
+      await removeCartItem(itemId);
+      if (productId && variantId) {
+        removeFromStoredCart(productId, variantId);
+      }
+      toast.success("Item removed from bag");
+      refetch();
+    } catch (err) {
+      toast.error(
+        "Remove failed",
+        err instanceof Error ? err.message : "Could not remove cart item."
+      );
+    } finally {
+      setBusyItemId(null);
+    }
+  };
 
   const handleApplyCoupon = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -140,32 +201,114 @@ export default function CartPage() {
             </div>
           ) : useRemoteCart && remoteCart ? (
             <ul className="divide-y divide-zinc-200/80 rounded-3xl border border-zinc-200/80 bg-white px-6 shadow-xs">
-              {remoteCart.items.map((item) => (
-                <li
-                  key={item._id}
-                  className="flex items-center justify-between gap-4 py-5"
-                >
-                  <div className="min-w-0">
+              {remoteCart.items.map((item) => {
+                const productId = item.product?._id ?? item.productId ?? "";
+                const variantId = item.variant?._id ?? item.variantId ?? "";
+                const productName =
+                  item.product?.name ??
+                  (productId ? `Product #${productId}` : "Product");
+                const image = item.product?.images?.[0];
+                const unitPrice =
+                  item.variant?.unitPrice ??
+                  item.variant?.discountPrice ??
+                  item.variant?.price ??
+                  item.price ??
+                  0;
+                const lineSubtotal = item.subtotal ?? unitPrice * item.quantity;
+                const isBusy = busyItemId === item._id;
+
+                return (
+                  <li key={item._id} className="flex items-center gap-4 py-5">
                     <Link
-                      href={`/products/${item.productId}`}
-                      className="text-sm font-semibold text-zinc-950 hover:text-indigo-600"
+                      href={productId ? `/products/${productId}` : "/products"}
+                      className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-100"
                     >
-                      Product #{item.productId}
+                      {image ? (
+                        <Image
+                          src={image}
+                          alt={productName}
+                          width={64}
+                          height={64}
+                          unoptimized
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <ShoppingBag className="h-5 w-5 text-zinc-400" />
+                      )}
                     </Link>
-                    <p className="mt-0.5 text-xs text-zinc-500">
-                      Variant: {item.variantId} · Qty: {item.quantity}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-zinc-950">
-                      ${(item.price * item.quantity).toFixed(2)}
-                    </p>
-                    <p className="text-xs text-zinc-400">
-                      ${item.price.toFixed(2)} each
-                    </p>
-                  </div>
-                </li>
-              ))}
+
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        href={
+                          productId ? `/products/${productId}` : "/products"
+                        }
+                        className="text-sm font-semibold text-zinc-950 hover:text-indigo-600 line-clamp-1"
+                      >
+                        {productName}
+                      </Link>
+                      <p className="mt-0.5 text-xs text-zinc-500">
+                        {item.variant?.sku ? `SKU: ${item.variant.sku} · ` : ""}
+                        {formatCurrency(unitPrice)}
+                      </p>
+
+                      <div className="mt-2 inline-flex items-center rounded-lg border border-zinc-200">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleRemoteQuantity(
+                              item._id,
+                              variantId,
+                              productId,
+                              item.quantity - 1
+                            )
+                          }
+                          aria-label="Decrease quantity"
+                          className="p-1.5 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="px-2.5 text-xs font-semibold text-zinc-900">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleRemoteQuantity(
+                              item._id,
+                              variantId,
+                              productId,
+                              item.quantity + 1
+                            )
+                          }
+                          aria-label="Increase quantity"
+                          className="p-1.5 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-2 shrink-0">
+                      <span className="text-sm font-bold text-zinc-950">
+                        {formatCurrency(lineSubtotal)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          handleRemoteRemove(item._id, variantId, productId)
+                        }
+                        aria-label={`Remove ${productName}`}
+                        className="text-zinc-400 hover:text-rose-600 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <ul className="divide-y divide-zinc-200/80 rounded-3xl border border-zinc-200/80 bg-white px-6 shadow-xs">
@@ -200,7 +343,7 @@ export default function CartPage() {
                       {item.name}
                     </Link>
                     <p className="mt-0.5 text-xs text-zinc-500">
-                      SKU: {item.sku} · ${item.price.toFixed(2)}
+                      SKU: {item.sku} · {formatCurrency(item.price)}
                     </p>
 
                     <div className="mt-2 inline-flex items-center rounded-lg border border-zinc-200">
@@ -240,7 +383,7 @@ export default function CartPage() {
 
                   <div className="flex flex-col items-end gap-2 shrink-0">
                     <span className="text-sm font-bold text-zinc-950">
-                      ${(item.price * item.quantity).toFixed(2)}
+                      {formatCurrency(item.price * item.quantity)}
                     </span>
                     <button
                       type="button"
@@ -295,7 +438,7 @@ export default function CartPage() {
             {appliedCoupon && (
               <p className="flex items-center gap-1 text-xs text-emerald-700">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {appliedCoupon.code}: -${appliedCoupon.discountAmount.toFixed(2)}
+                {appliedCoupon.code}: -{formatCurrency(appliedCoupon.discountAmount)}
               </p>
             )}
             {couponError && (
@@ -306,12 +449,12 @@ export default function CartPage() {
           <dl className="space-y-2.5 border-y border-zinc-100 py-4 text-sm">
             <div className="flex justify-between text-zinc-600">
               <dt>Subtotal</dt>
-              <dd>${subtotal.toFixed(2)}</dd>
+              <dd>{formatCurrency(subtotal)}</dd>
             </div>
             {appliedCoupon && (
               <div className="flex justify-between text-emerald-700">
                 <dt>Discount ({appliedCoupon.code})</dt>
-                <dd>-${appliedCoupon.discountAmount.toFixed(2)}</dd>
+                <dd>-{formatCurrency(appliedCoupon.discountAmount)}</dd>
               </div>
             )}
             <div className="flex justify-between text-zinc-600">
@@ -322,11 +465,15 @@ export default function CartPage() {
 
           <div className="flex justify-between text-base font-bold text-zinc-950">
             <span>Estimated Total</span>
-            <span>${finalTotal.toFixed(2)}</span>
+            <span>{formatCurrency(finalTotal)}</span>
           </div>
 
           <Link
-            href="/checkout"
+            href={
+              appliedCoupon
+                ? `/checkout?coupon=${encodeURIComponent(appliedCoupon.code)}`
+                : "/checkout"
+            }
             className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-zinc-950 text-sm font-semibold text-white hover:bg-zinc-800 transition-colors"
           >
             Proceed to Checkout

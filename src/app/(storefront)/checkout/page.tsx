@@ -1,24 +1,48 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { Suspense, useCallback, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  Banknote,
   CheckCircle2,
   CreditCard,
   Loader2,
   Lock,
   MapPin,
   Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
 } from "lucide-react";
+import AddressForm from "@/components/customer/AddressForm";
 import { createAddress, getMyAddresses } from "@/services/address.service";
-import { getCart } from "@/services/cart.service";
+import {
+  addToCart as addToRemoteCart,
+  getCart,
+} from "@/services/cart.service";
 import { applyCoupon } from "@/services/coupon.service";
+import { checkoutOrder } from "@/services/order.service";
 import { initiatePayment } from "@/services/payment.service";
+import type { AddressInput } from "@/types/address.types";
 import type { AppliedCoupon } from "@/types/coupon.types";
-import { useAsyncData } from "@/lib/use-async-data";
-import { validateBangladeshPhone } from "@/lib/validation";
+import type { CheckoutPaymentMethod } from "@/types/order.types";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useToast } from "@/hooks/useToast";
+import { formatCurrency } from "@/lib/utils";
+import {
+  clearStoredCart,
+  getServerCartSnapshot,
+  readStoredCart,
+  subscribeStore,
+} from "@/lib/catalog";
 
-export default function CheckoutPage() {
+function CheckoutContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const toast = useToast();
+  const initialCoupon = searchParams.get("coupon") ?? "";
+
   const fetchCheckoutData = useCallback(async () => {
     const [addresses, cart] = await Promise.all([
       getMyAddresses().catch(() => []),
@@ -32,29 +56,27 @@ export default function CheckoutPage() {
     "checkout"
   );
 
+  const localItems = useSyncExternalStore(
+    subscribeStore,
+    readStoredCart,
+    getServerCartSnapshot
+  );
+
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [showNewAddress, setShowNewAddress] = useState(false);
+  const [paymentMethod, setPaymentMethod] =
+    useState<CheckoutPaymentMethod>("online");
 
-  // Address form
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [addressLine, setAddressLine] = useState("");
-  const [city, setCity] = useState("");
-  const [postalCode, setPostalCode] = useState("");
-  const [country, setCountry] = useState("Bangladesh");
-  const [savingAddress, setSavingAddress] = useState(false);
-
-  // Coupon & Payment
-  const [couponCode, setCouponCode] = useState("");
+  // Coupon & Checkout state
+  const [couponCode, setCouponCode] = useState(initialCoupon);
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(
     null
   );
   const [couponError, setCouponError] = useState<string | null>(null);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
-  const [orderIdInput, setOrderIdInput] = useState("");
-  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
-  const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [initiating, setInitiating] = useState(false);
+  const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [placingOrder, setPlacingOrder] = useState(false);
 
   const addresses = data?.addresses ?? [];
   const activeAddressId =
@@ -62,44 +84,35 @@ export default function CheckoutPage() {
     addresses.find((a) => a.isDefault)?._id ||
     addresses[0]?._id ||
     "";
-  const subtotal = data?.cart?.subtotal ?? 0;
+
+  const remoteItems = data?.cart?.items ?? [];
+  const hasRemoteItems = remoteItems.length > 0;
+  const itemCount = hasRemoteItems
+    ? remoteItems.reduce((sum, item) => sum + item.quantity, 0)
+    : localItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  const localSubtotal = localItems.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  );
+  const subtotal = hasRemoteItems
+    ? (data?.cart?.totalAmount ?? data?.cart?.subtotal ?? 0)
+    : localSubtotal;
   const total = appliedCoupon ? appliedCoupon.discountedSubtotal : subtotal;
 
-  const handleSaveAddress = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setPaymentError(null);
-
-    const phoneCheck = validateBangladeshPhone(phone);
-    if (!phoneCheck.valid) {
-      setPaymentError(phoneCheck.error || "Invalid Bangladesh phone number.");
-      return;
-    }
-
-    setSavingAddress(true);
+  const handleSaveAddress = async (payload: AddressInput) => {
+    setCheckoutError(null);
     try {
-      const created = await createAddress({
-        fullName: fullName.trim(),
-        phone: phoneCheck.normalized,
-        addressLine: addressLine.trim(),
-        city: city.trim(),
-        postalCode: postalCode.trim(),
-        country: country.trim(),
-        isDefault: addresses.length === 0,
-      });
+      const created = await createAddress(payload);
       setSelectedAddressId(created._id);
       setShowNewAddress(false);
-      setFullName("");
-      setPhone("");
-      setAddressLine("");
-      setCity("");
-      setPostalCode("");
+      toast.success("Address saved");
       refetch();
     } catch (err) {
-      setPaymentError(
-        err instanceof Error ? err.message : "Could not save address."
-      );
-    } finally {
-      setSavingAddress(false);
+      const msg =
+        err instanceof Error ? err.message : "Could not save address.";
+      setCheckoutError(msg);
+      toast.error("Save failed", msg);
     }
   };
 
@@ -113,6 +126,7 @@ export default function CheckoutPage() {
         subtotal,
       });
       setAppliedCoupon(result);
+      toast.success("Coupon applied", result.code);
     } catch (err) {
       setAppliedCoupon(null);
       setCouponError(
@@ -123,31 +137,77 @@ export default function CheckoutPage() {
     }
   };
 
-  const handleInitiatePayment = async () => {
-    setPaymentError(null);
-    setPaymentMessage(null);
-    if (!orderIdInput.trim()) {
-      setPaymentError(
-        "Create an order from your backend order flow or enter an Order ID to initiate payment."
-      );
+  const ensureRemoteCartReady = async () => {
+    if (hasRemoteItems) return true;
+    if (localItems.length === 0) return false;
+
+    for (const item of localItems) {
+      await addToRemoteCart({
+        variantId: item.variantId,
+        quantity: item.quantity,
+      });
+    }
+    return true;
+  };
+
+  const handleCheckout = async () => {
+    setCheckoutError(null);
+    setCheckoutMessage(null);
+
+    if (!activeAddressId) {
+      const msg = "Please add or select a shipping address first.";
+      setCheckoutError(msg);
+      toast.error("Shipping address required", msg);
       return;
     }
-    setInitiating(true);
+
+    if (itemCount === 0) {
+      const msg = "Your shopping bag is empty. Add products before checking out.";
+      setCheckoutError(msg);
+      toast.error("Empty bag", msg);
+      return;
+    }
+
+    setPlacingOrder(true);
     try {
-      const result = await initiatePayment({ orderId: orderIdInput.trim() });
-      setPaymentMessage(`Payment initiated (${result.paymentId}).`);
-      if (result.paymentUrl) {
-        if (!/^https?:\/\//i.test(result.paymentUrl)) {
-          throw new Error("Invalid payment redirect URL received.");
+      await ensureRemoteCartReady();
+
+      const order = await checkoutOrder({
+        addressId: activeAddressId,
+        paymentMethod,
+        ...(appliedCoupon?.code
+          ? { couponCode: appliedCoupon.code }
+          : couponCode.trim()
+            ? { couponCode: couponCode.trim().toUpperCase() }
+            : {}),
+      });
+
+      clearStoredCart();
+
+      if (paymentMethod === "online") {
+        setCheckoutMessage("Redirecting you to Stripe Checkout...");
+        const session = await initiatePayment({ orderId: order._id });
+        if (!session.paymentUrl || !/^https?:\/\//i.test(session.paymentUrl)) {
+          throw new Error("Invalid Stripe checkout URL received.");
         }
-        window.location.href = result.paymentUrl;
+        window.location.href = session.paymentUrl;
+        return;
       }
-    } catch (err) {
-      setPaymentError(
-        err instanceof Error ? err.message : "Could not initiate payment."
+
+      toast.success(
+        "Order placed",
+        `Order #${order.orderNumber} confirmed with Cash on Delivery.`
       );
+      router.push(`/orders/${order._id}`);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Could not complete checkout. Please try again.";
+      setCheckoutError(msg);
+      toast.error("Checkout failed", msg);
     } finally {
-      setInitiating(false);
+      setPlacingOrder(false);
     }
   };
 
@@ -158,19 +218,20 @@ export default function CheckoutPage() {
           Checkout
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          Select a saved shipping address, apply coupons, and initiate payment.
+          Select a shipping address, choose Stripe or Cash on Delivery, and
+          place your order.
         </p>
       </div>
 
-      {paymentMessage && (
+      {checkoutMessage && (
         <div className="mt-6 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
-          {paymentMessage}
+          {checkoutMessage}
         </div>
       )}
-      {paymentError && (
+      {checkoutError && (
         <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {paymentError}
+          {checkoutError}
         </div>
       )}
 
@@ -189,7 +250,7 @@ export default function CheckoutPage() {
                 className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-500"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add New
+                {showNewAddress ? "Close" : "Add New"}
               </button>
             </div>
 
@@ -197,7 +258,8 @@ export default function CheckoutPage() {
               <div className="h-24 animate-pulse rounded-2xl bg-zinc-100" />
             ) : addresses.length === 0 ? (
               <p className="text-xs text-zinc-500">
-                No saved addresses yet. Add one below or manage them in{" "}
+                No saved addresses yet. Add a delivery address below or manage
+                them in{" "}
                 <Link
                   href="/account/addresses"
                   className="font-semibold text-indigo-600 underline"
@@ -222,9 +284,14 @@ export default function CheckoutPage() {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-zinc-950">
-                          {addr.fullName}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-zinc-950">
+                            {addr.fullName}
+                          </span>
+                          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-600">
+                            {addr.label}
+                          </span>
+                        </div>
                         {addr.isDefault && (
                           <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
                             Default
@@ -232,7 +299,11 @@ export default function CheckoutPage() {
                         )}
                       </div>
                       <p className="mt-1 text-xs text-zinc-600">
-                        {addr.addressLine}, {addr.city} {addr.postalCode}
+                        {addr.streetAddress}
+                        {addr.area ? `, ${addr.area}` : ""}
+                        {addr.district ? `, ${addr.district}` : ""}
+                        {addr.division ? `, ${addr.division}` : ""}
+                        {addr.postalCode ? ` ${addr.postalCode}` : ""}
                       </p>
                       <p className="mt-0.5 text-xs text-zinc-400">
                         {addr.phone}
@@ -244,104 +315,150 @@ export default function CheckoutPage() {
             )}
 
             {showNewAddress && (
-              <form
-                onSubmit={handleSaveAddress}
-                className="mt-4 space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4"
-              >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Full name"
-                    className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="01712345678"
-                    className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={addressLine}
-                    onChange={(e) => setAddressLine(e.target.value)}
-                    placeholder="Street address"
-                    className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm sm:col-span-2"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="City"
-                    className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={postalCode}
-                    onChange={(e) => setPostalCode(e.target.value)}
-                    placeholder="Postal code"
-                    className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    placeholder="Country"
-                    className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm sm:col-span-2"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={savingAddress}
-                  className="inline-flex h-9 items-center gap-2 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white disabled:opacity-60"
-                >
-                  {savingAddress && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  )}
-                  Save Address
-                </button>
-              </form>
+              <div className="mt-4">
+                <AddressForm
+                  defaultIsDefault={addresses.length === 0}
+                  submitLabel="Save Address"
+                  onCancel={() => setShowNewAddress(false)}
+                  onSubmitAddress={handleSaveAddress}
+                />
+              </div>
             )}
           </section>
 
-          {/* Payment Initiation */}
+          {/* Payment Method */}
           <section className="rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-base font-semibold text-zinc-950">
               <CreditCard className="h-4.5 w-4.5 text-indigo-600" />
-              Payment Initiation
+              Payment Method
             </div>
-            <div>
-              <label
-                htmlFor="checkout-order-id"
-                className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("online")}
+                className={`flex flex-col gap-2 rounded-2xl border p-4 text-left transition-all ${
+                  paymentMethod === "online"
+                    ? "border-zinc-950 bg-zinc-950/5 ring-2 ring-zinc-950/10"
+                    : "border-zinc-200 hover:border-zinc-300"
+                }`}
               >
-                Order ID
-              </label>
-              <input
-                id="checkout-order-id"
-                type="text"
-                value={orderIdInput}
-                onChange={(e) => setOrderIdInput(e.target.value)}
-                placeholder="Enter your Order ID"
-                className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:bg-white focus:outline-none"
-              />
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-950">
+                    <CreditCard className="h-4 w-4 text-indigo-600" />
+                    Pay with Stripe
+                  </span>
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-indigo-700">
+                    Instant
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-zinc-500">
+                  Pay securely via hosted Stripe Checkout with Visa, Mastercard,
+                  or supported wallets.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("cod")}
+                className={`flex flex-col gap-2 rounded-2xl border p-4 text-left transition-all ${
+                  paymentMethod === "cod"
+                    ? "border-zinc-950 bg-zinc-950/5 ring-2 ring-zinc-950/10"
+                    : "border-zinc-200 hover:border-zinc-300"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-950">
+                    <Banknote className="h-4 w-4 text-emerald-600" />
+                    Cash on Delivery
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-700">
+                    <Truck className="h-3 w-3" />
+                    COD
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-zinc-500">
+                  Pay in cash when your parcel arrives at your doorstep.
+                </p>
+              </button>
             </div>
+
+            {paymentMethod === "online" && (
+              <div className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-900">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" />
+                You will be redirected to Stripe&apos;s encrypted checkout page
+                after creating your order.
+              </div>
+            )}
           </section>
         </div>
 
+        {/* Order Summary */}
         <aside className="rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs lg:col-span-5 h-fit space-y-4">
-          <h2 className="text-base font-semibold text-zinc-950">
-            Order Summary ({data?.cart?.items.length ?? 0} items)
-          </h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-zinc-950">
+              Order Summary ({itemCount} {itemCount === 1 ? "item" : "items"})
+            </h2>
+            <Link
+              href="/cart"
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
+            >
+              Edit Bag
+            </Link>
+          </div>
+
+          {itemCount === 0 ? (
+            <div className="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50/70 p-4 text-center text-xs text-zinc-500">
+              <ShoppingBag className="mx-auto h-5 w-5 text-zinc-400" />
+              <p className="mt-2">Your bag is empty.</p>
+              <Link
+                href="/products"
+                className="mt-2 inline-block font-semibold text-indigo-600 underline"
+              >
+                Browse products
+              </Link>
+            </div>
+          ) : (
+            <ul className="max-h-48 divide-y divide-zinc-100 overflow-y-auto pr-1 text-xs">
+              {hasRemoteItems
+                ? remoteItems.map((item) => {
+                    const name = item.product?.name ?? "Product";
+                    const unitPrice =
+                      item.variant?.unitPrice ??
+                      item.variant?.discountPrice ??
+                      item.variant?.price ??
+                      item.price ??
+                      0;
+                    const lineTotal = item.subtotal ?? unitPrice * item.quantity;
+                    return (
+                      <li
+                        key={item._id}
+                        className="flex items-center justify-between gap-3 py-2.5"
+                      >
+                        <span className="truncate text-zinc-700">
+                          {item.quantity} × {name}
+                        </span>
+                        <span className="shrink-0 font-semibold text-zinc-950">
+                          {formatCurrency(lineTotal)}
+                        </span>
+                      </li>
+                    );
+                  })
+                : localItems.map((item) => (
+                    <li
+                      key={`${item.id}-${item.variantId}`}
+                      className="flex items-center justify-between gap-3 py-2.5"
+                    >
+                      <span className="truncate text-zinc-700">
+                        {item.quantity} × {item.name}
+                      </span>
+                      <span className="shrink-0 font-semibold text-zinc-950">
+                        {formatCurrency(item.price * item.quantity)}
+                      </span>
+                    </li>
+                  ))}
+            </ul>
+          )}
 
           <div>
             <label
@@ -368,6 +485,13 @@ export default function CheckoutPage() {
                 {applyingCoupon ? "..." : "Apply"}
               </button>
             </div>
+            {appliedCoupon && (
+              <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {appliedCoupon.code} applied (-
+                {formatCurrency(appliedCoupon.discountAmount)})
+              </p>
+            )}
             {couponError && (
               <p className="mt-1 text-xs text-rose-600">{couponError}</p>
             )}
@@ -376,36 +500,62 @@ export default function CheckoutPage() {
           <dl className="space-y-2.5 border-y border-zinc-100 py-4 text-sm">
             <div className="flex justify-between text-zinc-600">
               <dt>Subtotal</dt>
-              <dd>${subtotal.toFixed(2)}</dd>
+              <dd>{formatCurrency(subtotal)}</dd>
             </div>
             {appliedCoupon && (
               <div className="flex justify-between text-emerald-700">
                 <dt>Discount ({appliedCoupon.code})</dt>
-                <dd>-${appliedCoupon.discountAmount.toFixed(2)}</dd>
+                <dd>-{formatCurrency(appliedCoupon.discountAmount)}</dd>
               </div>
             )}
+            <div className="flex justify-between text-zinc-500 text-xs">
+              <dt>Shipping</dt>
+              <dd>Calculated upon order creation</dd>
+            </div>
           </dl>
 
           <div className="flex justify-between text-base font-bold text-zinc-950">
-            <span>Total</span>
-            <span>${total.toFixed(2)}</span>
+            <span>Estimated Total</span>
+            <span>{formatCurrency(total)}</span>
           </div>
 
           <button
             type="button"
-            disabled={initiating}
-            onClick={handleInitiatePayment}
+            disabled={placingOrder || itemCount === 0}
+            onClick={handleCheckout}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-zinc-950 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-60 transition-colors"
           >
-            {initiating ? (
+            {placingOrder ? (
               <Loader2 className="h-4 w-4 animate-spin" />
+            ) : paymentMethod === "online" ? (
+              <Lock className="h-4 w-4 text-amber-400" />
             ) : (
-              <Lock className="h-4 w-4" />
+              <Banknote className="h-4 w-4 text-emerald-400" />
             )}
-            {initiating ? "Initiating Payment..." : "Pay Now"}
+            {placingOrder
+              ? paymentMethod === "online"
+                ? "Connecting to Stripe..."
+                : "Placing Order..."
+              : paymentMethod === "online"
+                ? "Pay with Stripe"
+                : "Place Order (Cash on Delivery)"}
           </button>
         </aside>
       </div>
     </main>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+          <div className="h-64 animate-pulse rounded-3xl border border-zinc-200 bg-white" />
+        </main>
+      }
+    >
+      <CheckoutContent />
+    </Suspense>
   );
 }

@@ -1,18 +1,33 @@
 export type PaymentStatus =
   | "pending"
   | "success"
+  | "paid"
   | "failed"
   | "cancelled"
   | "refunded";
 
 export interface Payment {
   _id: string;
+  paymentId?: string;
   orderId: string;
   transactionId: string;
-  amount: number;
-  status: PaymentStatus;
+  sessionId?: string;
+  method?: string;
   paymentMethod: string;
+  gateway?: string;
+  currency?: string;
+  amount: number;
+  refundedAmount?: number;
+  refundPendingAmount?: number;
+  status: PaymentStatus;
+  stripeSessionStatus?: string;
+  stripePaymentStatus?: string;
+  stripeCustomerId?: string | null;
+  stripeSessionId?: string;
+  stripePaymentIntentId?: string | null;
+  paidAt?: string | null;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface InitiatePaymentInput {
@@ -20,8 +35,17 @@ export interface InitiatePaymentInput {
 }
 
 export interface InitiatePaymentResult {
+  gateway?: string;
+  mode?: string;
   paymentId: string;
+  orderId?: string;
+  transactionId?: string;
+  sessionId?: string;
   paymentUrl: string;
+}
+
+export interface VerifyStripeSessionInput {
+  sessionId: string;
 }
 
 export interface PaymentResponse {
@@ -33,7 +57,17 @@ export interface PaymentResponse {
 export interface PaymentsResponse {
   success: boolean;
   message: string;
-  data: Payment[];
+  data:
+    | Payment[]
+    | {
+        payments: Payment[];
+        pagination?: {
+          total: number;
+          page: number;
+          limit: number;
+          totalPages: number;
+        };
+      };
 }
 
 export interface InitiatePaymentResponse {

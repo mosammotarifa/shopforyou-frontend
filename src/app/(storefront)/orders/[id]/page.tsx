@@ -19,6 +19,7 @@ import { useAsyncData } from "@/hooks/useAsyncData";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useToast } from "@/hooks/useToast";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { formatCurrency } from "@/lib/utils";
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -50,12 +51,13 @@ export default function OrderDetailPage() {
   const payment = data?.matchingPayment;
 
   const handleCancelOrder = async () => {
-    if (!order) return;
+    const targetOrderId = order?._id || id;
+    if (!targetOrderId) return;
     setActionError(null);
     setActionNotice(null);
     setActionBusy(true);
     try {
-      await cancelMyOrder(order._id);
+      await cancelMyOrder(targetOrderId);
       setActionNotice("Order cancelled successfully.");
       toast.success("Order cancelled");
       confirmCancel.closeConfirm();
@@ -70,11 +72,12 @@ export default function OrderDetailPage() {
   };
 
   const handlePayNow = async () => {
-    if (!order) return;
+    const targetOrderId = order?._id || id;
+    if (!targetOrderId) return;
     setActionError(null);
     setActionBusy(true);
     try {
-      const result = await initiatePayment({ orderId: order._id });
+      const result = await initiatePayment({ orderId: targetOrderId });
       if (result.paymentUrl) {
         if (!/^https?:\/\//i.test(result.paymentUrl)) {
           throw new Error("Invalid payment redirect URL received.");
@@ -159,19 +162,24 @@ export default function OrderDetailPage() {
             <div className="flex flex-wrap gap-2">
               {order.status === "pending" && (
                 <>
+                  {order.paymentMethod !== "cod" &&
+                    order.paymentStatus !== "paid" &&
+                    payment?.status !== "success" &&
+                    payment?.status !== "paid" && (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={handlePayNow}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                      >
+                        <CreditCard className="h-3.5 w-3.5 text-amber-400" />
+                        Pay with Stripe
+                      </button>
+                    )}
                   <button
                     type="button"
                     disabled={actionBusy}
-                    onClick={handlePayNow}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
-                  >
-                    <CreditCard className="h-3.5 w-3.5" />
-                    Pay Now
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() => confirmCancel.requestConfirm(order._id)}
+                    onClick={() => confirmCancel.requestConfirm(order._id || id)}
                     className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rose-200 px-4 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                   >
                     <XCircle className="h-3.5 w-3.5" />
@@ -265,11 +273,11 @@ export default function OrderDetailPage() {
                       {item.productName}
                     </Link>
                     <p className="text-xs text-zinc-500">
-                      Qty: {item.quantity} × ${item.price.toFixed(2)}
+                      Qty: {item.quantity} × {formatCurrency(item.price)}
                     </p>
                   </div>
                   <span className="font-bold text-zinc-950">
-                    ${item.total.toFixed(2)}
+                    {formatCurrency(item.total)}
                   </span>
                 </li>
               ))}
@@ -303,19 +311,19 @@ export default function OrderDetailPage() {
             <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-1.5 text-sm">
               <div className="flex justify-between text-zinc-600">
                 <span>Subtotal</span>
-                <span>${order.subtotal.toFixed(2)}</span>
+                <span>{formatCurrency(order.subtotal)}</span>
               </div>
               <div className="flex justify-between text-zinc-600">
                 <span>Discount</span>
-                <span>-${order.discount.toFixed(2)}</span>
+                <span>-{formatCurrency(order.discount)}</span>
               </div>
               <div className="flex justify-between text-zinc-600">
                 <span>Shipping</span>
-                <span>${order.shippingCost.toFixed(2)}</span>
+                <span>{formatCurrency(order.shippingCost)}</span>
               </div>
               <div className="flex justify-between border-t border-zinc-200 pt-2 font-bold text-zinc-950">
                 <span>Total</span>
-                <span>${order.total.toFixed(2)}</span>
+                <span>{formatCurrency(order.total)}</span>
               </div>
             </div>
           </div>

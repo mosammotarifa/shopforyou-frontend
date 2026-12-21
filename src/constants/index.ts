@@ -1,5 +1,16 @@
 export const USER_ROLES = ["customer", "seller", "admin"] as const;
 export const SIGNUP_ROLES = ["customer", "seller"] as const;
+export const ADDRESS_LABELS = ["home", "office", "other"] as const;
+export const BANGLADESH_DIVISIONS = [
+  "Dhaka",
+  "Chattogram",
+  "Rajshahi",
+  "Khulna",
+  "Barishal",
+  "Sylhet",
+  "Rangpur",
+  "Mymensingh",
+] as const;
 
 export const DEFAULT_PAGE_SIZE = 10;
 export const PRODUCTS_PAGE_SIZE = 9;

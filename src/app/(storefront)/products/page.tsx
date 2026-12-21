@@ -15,6 +15,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
   FolderTree,
   Heart,
   Package,
@@ -27,9 +28,13 @@ import {
   X,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
+import { useToast } from "@/hooks/useToast";
+import { formatCurrency } from "@/lib/utils";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getCategories } from "@/services/category.service";
+import { addToCart as addToRemoteCart } from "@/services/cart.service";
 import { getProducts } from "@/services/product.service";
+import { addToWishlist, removeFromWishlist } from "@/services/wishlist.service";
 import type { Category } from "@/types/category.types";
 import type { Product, ProductFilters, ProductVariant } from "@/types/product.types";
 import {
@@ -41,7 +46,8 @@ import {
 } from "@/lib/catalog";
 
 const ITEMS_PER_PAGE = 9;
-const MAX_SLIDER_PRICE = 1000;
+const MAX_SLIDER_PRICE = 100000;
+const PRICE_STEP = 500;
 
 const SORT_OPTIONS = [
   { label: "Sort: Featured", value: "" },
@@ -58,6 +64,7 @@ function getPrimaryVariant(product: Product): ProductVariant | undefined {
 
 function ProductsListingContent() {
   const { data: session } = useSession();
+  const toast = useToast();
   const isAdmin = (session?.user?.role as string | undefined) === "admin";
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -65,6 +72,7 @@ function ProductsListingContent() {
   const urlSearch = searchParams.get("search") ?? "";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [searchInput, setSearchInput] = useState(urlSearch);
   const [debouncedSearch, setDebouncedSearch] = useState(urlSearch);
   const [brandInput, setBrandInput] = useState("");
@@ -264,12 +272,39 @@ function ProductsListingContent() {
     router.replace("/products", { scroll: false });
   };
 
-  const handleAddToCart = (product: Product, variant: ProductVariant) => {
+  const handleAddToCart = async (product: Product, variant: ProductVariant) => {
     addToStoredCart(product, variant);
     setRecentlyAddedId(product._id);
+    if (session?.user && !isAdmin) {
+      try {
+        await addToRemoteCart({ variantId: variant._id, quantity: 1 });
+      } catch {
+        // Guest/local bag still preserves the item and syncs on checkout.
+      }
+    }
+    toast.success("Added to cart", product.name);
     setTimeout(() => {
       setRecentlyAddedId((curr) => (curr === product._id ? null : curr));
     }, 1200);
+  };
+
+  const handleWishlistToggle = async (product: Product, wasWishlisted: boolean) => {
+    toggleStoredWishlist(product._id);
+    if (session?.user && !isAdmin) {
+      try {
+        if (wasWishlisted) {
+          await removeFromWishlist(product._id);
+        } else {
+          await addToWishlist(product._id);
+        }
+      } catch {
+        // Local wishlist remains updated cleanly even if remote sync fails.
+      }
+    }
+    toast.success(
+      wasWishlisted ? "Removed from wishlist" : "Saved to wishlist",
+      product.name
+    );
   };
 
   const hasActiveFilters =
@@ -323,8 +358,8 @@ function ProductsListingContent() {
         </div>
 
         {/* 2. Search Input & 5. Sorting Dropdown */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative w-full sm:w-64">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 sm:w-64 sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               type="search"
@@ -335,7 +370,7 @@ function ProductsListingContent() {
               }}
               placeholder="Search products..."
               aria-label="Search products"
-              className="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-8 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:outline-none"
+              className="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-8 text-sm text-zinc-900 shadow-xs placeholder:text-zinc-400 focus:border-zinc-950 focus:outline-none"
             />
             {searchInput && (
               <button
@@ -353,7 +388,7 @@ function ProductsListingContent() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="inline-flex h-10 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 shadow-xs focus-within:border-zinc-950">
             <SlidersHorizontal className="h-4 w-4 shrink-0 text-zinc-400" />
             <select
               aria-label="Sort products"
@@ -362,7 +397,7 @@ function ProductsListingContent() {
                 setSort(e.target.value);
                 if (page !== 1) setPage(1);
               }}
-              className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 focus:border-zinc-950 focus:outline-none"
+              className="h-full bg-transparent text-sm font-medium text-zinc-800 focus:outline-none"
             >
               {SORT_OPTIONS.map((opt) => (
                 <option key={opt.label} value={opt.value}>
@@ -371,13 +406,26 @@ function ProductsListingContent() {
               ))}
             </select>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((open) => !open)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 lg:hidden"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters
+          </button>
         </div>
       </div>
 
       {/* Filters + Product Grid */}
       <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         {/* Sidebar Filters */}
-        <aside className="space-y-6 lg:sticky lg:top-24 lg:col-span-3">
+        <aside
+          className={`${
+            mobileFiltersOpen ? "block" : "hidden"
+          } space-y-6 lg:sticky lg:top-24 lg:col-span-3 lg:block`}
+        >
           <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs space-y-6">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
               <h2 className="text-sm font-semibold text-zinc-950">Filters</h2>
@@ -476,7 +524,10 @@ function ProductsListingContent() {
                   Price Range
                 </h3>
                 <span className="text-xs font-semibold text-zinc-900">
-                  ${minPrice || 0} – {maxPrice ? `$${maxPrice}` : "Any"}
+                  ${(Number(minPrice) || 0).toLocaleString("en-US")} –{" "}
+                  {maxPrice
+                    ? `$${Number(maxPrice).toLocaleString("en-US")}`
+                    : "Any"}
                 </span>
               </div>
 
@@ -527,7 +578,7 @@ function ProductsListingContent() {
                 type="range"
                 min={0}
                 max={MAX_SLIDER_PRICE}
-                step={10}
+                step={PRICE_STEP}
                 value={maxPrice ? Math.min(Number(maxPrice), MAX_SLIDER_PRICE) : MAX_SLIDER_PRICE}
                 aria-label="Maximum price slider"
                 onChange={(e) => {
@@ -541,9 +592,9 @@ function ProductsListingContent() {
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {[
                   { label: "Any", min: "", max: "" },
-                  { label: "Under $50", min: "", max: "50" },
-                  { label: "$50–$150", min: "50", max: "150" },
-                  { label: "$150+", min: "150", max: "" },
+                  { label: "Under $1k", min: "", max: "1000" },
+                  { label: "$1k–$10k", min: "1000", max: "10000" },
+                  { label: "$10k+", min: "10000", max: "" },
                 ].map((preset) => {
                   const isActive =
                     minPrice === preset.min && maxPrice === preset.max;
@@ -752,7 +803,12 @@ function ProductsListingContent() {
                           100
                       )
                     : 0;
-                  const inStock = (product.variants ?? []).some((v) => v.stock > 0);
+                  const variants = product.variants ?? [];
+                  const totalStock = variants.reduce(
+                    (sum, v) => sum + (v.stock ?? 0),
+                    0
+                  );
+                  const inStock = totalStock > 0;
                   const isWishlisted = wishlistIds.includes(product._id);
                   const isAdded = recentlyAddedId === product._id;
                   const categoryLabel =
@@ -761,10 +817,10 @@ function ProductsListingContent() {
                   return (
                     <article
                       key={product._id}
-                      className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md"
+                      className="group flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md"
                     >
                       {/* 7. Product Image + 8. Wishlist Button */}
-                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-zinc-100">
+                      <div className="relative aspect-[4/3] w-full overflow-hidden border-b border-zinc-100 bg-zinc-50">
                         <Link
                           href={`/products/${product._id}`}
                           className="flex h-full w-full items-center justify-center"
@@ -798,7 +854,9 @@ function ProductsListingContent() {
                         {!isAdmin && (
                           <button
                             type="button"
-                            onClick={() => toggleStoredWishlist(product._id)}
+                            onClick={() =>
+                              handleWishlistToggle(product, isWishlisted)
+                            }
                             aria-label={
                               isWishlisted
                                 ? `Remove ${product.name} from wishlist`
@@ -839,65 +897,86 @@ function ProductsListingContent() {
                         >
                           {product.name}
                         </Link>
-                        <p className="mt-1 text-xs text-zinc-500 line-clamp-2">
+                        <p className="mt-1 min-h-[2.25rem] text-xs leading-relaxed text-zinc-500 line-clamp-2">
                           {product.description}
                         </p>
 
-                        <div className="mt-auto flex items-center justify-between gap-3 pt-5">
-                          <div className="flex items-baseline gap-2">
-                            {displayPrice !== undefined ? (
-                              <>
-                                <span className="text-lg font-bold text-zinc-950">
-                                  ${displayPrice.toFixed(2)}
-                                </span>
-                                {hasDiscount && primaryVariant && (
-                                  <span className="text-xs text-zinc-400 line-through">
-                                    ${primaryVariant.price.toFixed(2)}
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="text-sm font-medium text-zinc-500">
-                                Unavailable
-                              </span>
-                            )}
-                          </div>
-
-                          {isAdmin ? (
-                            <Link
-                              href={`/products/${product._id}`}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition-colors"
-                            >
-                              View Details
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </Link>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={!inStock || !primaryVariant}
-                              onClick={() =>
-                                primaryVariant &&
-                                handleAddToCart(product, primaryVariant)
-                              }
-                              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                                isAdded
-                                  ? "bg-emerald-600 text-white"
-                                  : "bg-zinc-950 text-white hover:bg-zinc-800"
-                              }`}
-                            >
-                              {isAdded ? (
+                        <div className="mt-auto border-t border-zinc-100 pt-4">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                              {displayPrice !== undefined ? (
                                 <>
-                                  <Check className="h-3.5 w-3.5" />
-                                  Added
+                                  <span className="text-lg font-bold tracking-tight text-zinc-950">
+                                    {formatCurrency(displayPrice)}
+                                  </span>
+                                  {hasDiscount && primaryVariant && (
+                                    <span className="text-xs text-zinc-400 line-through">
+                                      {formatCurrency(primaryVariant.price)}
+                                    </span>
+                                  )}
                                 </>
                               ) : (
-                                <>
-                                  <ShoppingBag className="h-3.5 w-3.5" />
-                                  Add to Cart
-                                </>
+                                <span className="text-sm font-medium text-zinc-500">
+                                  Unavailable
+                                </span>
                               )}
-                            </button>
-                          )}
+                            </div>
+
+                            <span
+                              className={`shrink-0 text-[11px] font-semibold ${
+                                inStock ? "text-emerald-700" : "text-rose-600"
+                              }`}
+                            >
+                              {inStock ? `${totalStock} in stock` : "Sold out"}
+                            </span>
+                          </div>
+
+                          <div className="mt-3 flex items-center gap-2">
+                            {isAdmin ? (
+                              <Link
+                                href={`/products/${product._id}`}
+                                className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition-colors"
+                              >
+                                View Details
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={!inStock || !primaryVariant}
+                                  onClick={() =>
+                                    primaryVariant &&
+                                    handleAddToCart(product, primaryVariant)
+                                  }
+                                  className={`inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                                    isAdded
+                                      ? "bg-emerald-600 text-white"
+                                      : "bg-zinc-950 text-white hover:bg-zinc-800"
+                                  }`}
+                                >
+                                  {isAdded ? (
+                                    <>
+                                      <Check className="h-3.5 w-3.5 shrink-0" />
+                                      Added to Cart
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                                      Add to Cart
+                                    </>
+                                  )}
+                                </button>
+                                <Link
+                                  href={`/products/${product._id}`}
+                                  aria-label={`View details for ${product.name}`}
+                                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors"
+                                >
+                                  <Eye className="h-4 w-4" />
+                                </Link>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </article>

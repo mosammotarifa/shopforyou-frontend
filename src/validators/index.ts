@@ -72,14 +72,17 @@ export const profileSchema = z.object({
 export type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export const addressSchema = z.object({
+  label: z.enum(["home", "office", "other"], {
+    message: "Please select home, office, or other.",
+  }),
   fullName: z.string().trim().min(2, "Full name is required."),
   phone: bangladeshPhoneSchema,
-  addressLine: z.string().trim().min(3, "Street address is required."),
-  city: z.string().trim().min(2, "City is required."),
-  state: z.string().trim().optional().or(z.literal("")),
-  postalCode: z.string().trim().min(2, "Postal code is required."),
-  country: z.string().trim().min(2, "Country is required."),
-  isDefault: z.boolean().optional(),
+  division: z.string().trim().min(2, "Division is required."),
+  district: z.string().trim().min(2, "District is required."),
+  area: z.string().trim().min(2, "Area / Thana is required."),
+  streetAddress: z.string().trim().min(3, "Street address is required."),
+  postalCode: z.string().trim().optional().or(z.literal("")),
+  isDefault: z.boolean(),
 });
 
 export type AddressFormValues = z.infer<typeof addressSchema>;

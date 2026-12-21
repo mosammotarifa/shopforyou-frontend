@@ -12,6 +12,7 @@ import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import { getMyOrders } from "@/services/order.service";
 import type { OrderStatus } from "@/types/order.types";
 import { useAsyncData } from "@/lib/use-async-data";
+import { formatCurrency } from "@/lib/utils";
 
 const ORDER_STATUS_FILTERS: { label: string; value: OrderStatus | "" }[] = [
   { label: "All", value: "" },
@@ -153,14 +154,14 @@ export default function CustomerOrdersPage() {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-zinc-500">
-                    {order.items.length} item(s) · Placed{" "}
+                    {(order.items ?? []).length} item(s) · Placed{" "}
                     {new Date(order.createdAt).toLocaleDateString()}
                   </p>
                 </div>
 
                 <div className="flex items-center justify-between gap-4 sm:justify-end">
                   <span className="text-base font-bold text-zinc-950">
-                    ${order.total.toFixed(2)}
+                    {formatCurrency(order.total)}
                   </span>
                   <Link
                     href={`/orders/${order._id}`}

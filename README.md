@@ -21,11 +21,8 @@ A modern, responsive, multi-vendor e-commerce platform built with **Next.js, Rea
 - **State Management:** React Context API / Zustand
 - **Development:** ESLint
 
----
-
 ## Project Structure
 
-```text
 shopforyou-frontend/
 ├── public/
 │   ├── images/
@@ -95,9 +92,6 @@ shopforyou-frontend/
 ├── .env.local
 ├── package.json
 └── tsconfig.json
-```
-
----
 
 ## User Roles & Experiences
 

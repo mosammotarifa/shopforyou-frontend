@@ -3,12 +3,12 @@
 import React, { useCallback, useState } from "react";
 import {
   CheckCircle2,
-  Loader2,
   MapPin,
   Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
+import AddressForm from "@/components/customer/AddressForm";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import {
   createAddress,
@@ -21,18 +21,6 @@ import { useAsyncData } from "@/hooks/useAsyncData";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useToast } from "@/hooks/useToast";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { validateBangladeshPhone } from "@/lib/validation";
-
-const EMPTY_FORM: AddressInput = {
-  fullName: "",
-  phone: "",
-  addressLine: "",
-  city: "",
-  state: "",
-  postalCode: "",
-  country: "Bangladesh",
-  isDefault: false,
-};
 
 export default function AccountAddressesPage() {
   const fetchAddresses = useCallback(() => getMyAddresses(), []);
@@ -44,71 +32,44 @@ export default function AccountAddressesPage() {
   const toast = useToast();
   const confirmDelete = useConfirm<Address>();
   const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<AddressInput>(EMPTY_FORM);
-  const [submitting, setSubmitting] = useState(false);
+  const [editingAddress, setEditingAddress] = useState<Address | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const openCreate = () => {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
+    setEditingAddress(null);
+    setActionError(null);
     setShowForm(true);
   };
 
   const openEdit = (addr: Address) => {
-    setEditingId(addr._id);
-    setForm({
-      fullName: addr.fullName,
-      phone: addr.phone,
-      addressLine: addr.addressLine,
-      city: addr.city,
-      state: addr.state ?? "",
-      postalCode: addr.postalCode,
-      country: addr.country,
-      isDefault: addr.isDefault,
-    });
+    setEditingAddress(addr);
+    setActionError(null);
     setShowForm(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSaveAddress = async (payload: AddressInput) => {
     setActionError(null);
     setNotice(null);
 
-    const phoneCheck = validateBangladeshPhone(form.phone);
-    if (!phoneCheck.valid) {
-      setActionError(phoneCheck.error || "Invalid Bangladesh phone number.");
-      return;
-    }
-
-    const normalizedForm: AddressInput = {
-      ...form,
-      phone: phoneCheck.normalized,
-    };
-
-    setSubmitting(true);
     try {
-      if (editingId) {
-        await updateAddress(editingId, normalizedForm);
+      if (editingAddress) {
+        await updateAddress(editingAddress._id, payload);
         setNotice("Address updated.");
         toast.success("Address updated");
       } else {
-        await createAddress(normalizedForm);
+        await createAddress(payload);
         setNotice("Address saved.");
         toast.success("Address saved");
       }
       setShowForm(false);
-      setEditingId(null);
-      setForm(EMPTY_FORM);
+      setEditingAddress(null);
       refetch();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Could not save address.";
       setActionError(msg);
       toast.error("Save failed", msg);
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -168,181 +129,16 @@ export default function AccountAddressesPage() {
       )}
 
       {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-4 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-5"
-        >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="address-fullname"
-                className="block text-xs font-semibold uppercase tracking-wider text-zinc-700"
-              >
-                Full name
-              </label>
-              <input
-                id="address-fullname"
-                type="text"
-                required
-                value={form.fullName}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, fullName: e.target.value }))
-                }
-                placeholder="Alex Morgan"
-                className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="address-phone"
-                className="block text-xs font-semibold uppercase tracking-wider text-zinc-700"
-              >
-                Phone (Bangladesh)
-              </label>
-              <input
-                id="address-phone"
-                type="tel"
-                inputMode="numeric"
-                required
-                value={form.phone}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, phone: e.target.value }))
-                }
-                placeholder="01712345678"
-                className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:outline-none"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label
-                htmlFor="address-line"
-                className="block text-xs font-semibold uppercase tracking-wider text-zinc-700"
-              >
-                Address line
-              </label>
-              <input
-                id="address-line"
-                type="text"
-                required
-                value={form.addressLine}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, addressLine: e.target.value }))
-                }
-                placeholder="House 12, Road 4, Dhanmondi"
-                className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="address-city"
-                className="block text-xs font-semibold uppercase tracking-wider text-zinc-700"
-              >
-                City
-              </label>
-              <input
-                id="address-city"
-                type="text"
-                required
-                value={form.city}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, city: e.target.value }))
-                }
-                placeholder="Dhaka"
-                className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="address-state"
-                className="block text-xs font-semibold uppercase tracking-wider text-zinc-700"
-              >
-                State / Division
-              </label>
-              <input
-                id="address-state"
-                type="text"
-                value={form.state}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, state: e.target.value }))
-                }
-                placeholder="Dhaka"
-                className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="address-postal"
-                className="block text-xs font-semibold uppercase tracking-wider text-zinc-700"
-              >
-                Postal code
-              </label>
-              <input
-                id="address-postal"
-                type="text"
-                required
-                value={form.postalCode}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, postalCode: e.target.value }))
-                }
-                placeholder="1209"
-                className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="address-country"
-                className="block text-xs font-semibold uppercase tracking-wider text-zinc-700"
-              >
-                Country
-              </label>
-              <input
-                id="address-country"
-                type="text"
-                required
-                value={form.country}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, country: e.target.value }))
-                }
-                className="mt-1.5 h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-950 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(form.isDefault)}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, isDefault: e.target.checked }))
-              }
-              className="h-4 w-4 rounded border-zinc-300"
-            />
-            Set as default shipping address
-          </label>
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="h-9 rounded-full border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
-            >
-              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {editingId ? "Update Address" : "Save Address"}
-            </button>
-          </div>
-        </form>
+        <AddressForm
+          initialAddress={editingAddress}
+          defaultIsDefault={(addresses?.length ?? 0) === 0}
+          submitLabel={editingAddress ? "Update Address" : "Save Address"}
+          onCancel={() => {
+            setShowForm(false);
+            setEditingAddress(null);
+          }}
+          onSubmitAddress={handleSaveAddress}
+        />
       )}
 
       {loading ? (
@@ -381,9 +177,14 @@ export default function AccountAddressesPage() {
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-zinc-950">
-                    {addr.fullName}
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold text-zinc-950">
+                      {addr.fullName}
+                    </p>
+                    <span className="rounded-full bg-zinc-200/70 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-700">
+                      {addr.label}
+                    </span>
+                  </div>
                   {addr.isDefault && (
                     <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700">
                       Default
@@ -391,10 +192,13 @@ export default function AccountAddressesPage() {
                   )}
                 </div>
                 <p className="mt-1 text-xs text-zinc-600">
-                  {addr.addressLine}, {addr.city}
-                  {addr.state ? `, ${addr.state}` : ""} {addr.postalCode}
+                  {addr.streetAddress}
+                  {addr.area ? `, ${addr.area}` : ""}
                 </p>
-                <p className="text-xs text-zinc-500">{addr.country}</p>
+                <p className="text-xs text-zinc-500">
+                  {[addr.district, addr.division].filter(Boolean).join(", ")}
+                  {addr.postalCode ? ` - ${addr.postalCode}` : ""}
+                </p>
                 <p className="mt-1 text-xs text-zinc-500">{addr.phone}</p>
               </div>
 

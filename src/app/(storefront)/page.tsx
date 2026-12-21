@@ -19,6 +19,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
+import { addToCart as addToRemoteCart } from "@/services/cart.service";
 import { getCategories } from "@/services/category.service";
 import { getProducts } from "@/services/product.service";
 import { getStores } from "@/services/store.service";
@@ -101,9 +102,16 @@ export default function Home() {
     );
   };
 
-  const handleAdd = (product: Product, variant: ProductVariant) => {
+  const handleAdd = async (product: Product, variant: ProductVariant) => {
     addToStoredCart(product, variant);
     setAddedId(product._id);
+    if (session?.user && !isAdmin) {
+      try {
+        await addToRemoteCart({ variantId: variant._id, quantity: 1 });
+      } catch {
+        // Preserved in local bag and synced at checkout.
+      }
+    }
     setTimeout(() => {
       setAddedId((curr) => (curr === product._id ? null : curr));
     }, 1200);
