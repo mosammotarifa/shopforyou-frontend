@@ -156,6 +156,28 @@ export default function SellerDashboardPage() {
         </div>
       )}
 
+      {stats.store?.status === "approved" && stats.orders.pending > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-5 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-semibold">
+              {stats.orders.pending} customer order
+              {stats.orders.pending === 1 ? "" : "s"} awaiting your approval
+            </p>
+            <p className="mt-0.5 text-amber-800">
+              Review paid and Cash on Delivery customer requests, approve them,
+              and begin fulfillment.
+            </p>
+          </div>
+          <Link
+            href="/seller/orders"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-zinc-950 px-4 font-semibold text-white hover:bg-zinc-800 transition-colors"
+          >
+            Review &amp; Approve Orders
+            <ArrowRight className="h-3.5 w-3.5 text-amber-400" />
+          </Link>
+        </div>
+      )}
+
       {/* KPI Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metricCards.map((metric) => {

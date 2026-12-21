@@ -64,7 +64,15 @@ export interface OrderShippingAddress {
 
 export interface Order {
   _id: string;
-  orderId?: string | { _id?: string; orderNumber?: string };
+  orderId?:
+    | string
+    | {
+        _id?: string;
+        orderNumber?: string;
+        paymentMethod?: CheckoutPaymentMethod | string;
+        paymentStatus?: string;
+        address?: OrderShippingAddress;
+      };
   orderNumber: string;
   status: OrderStatus;
   orderStatus?: OrderStatus;

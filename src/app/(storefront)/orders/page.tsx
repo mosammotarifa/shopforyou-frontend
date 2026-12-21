@@ -41,10 +41,27 @@ export default function CustomerOrdersPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
-  const fetchAllOrders = useCallback(
-    () => getMyOrders({ page: 1, limit: 100 }),
-    []
-  );
+  const fetchAllOrders = useCallback(async () => {
+    const firstPage = await getMyOrders({ page: 1, limit: 50 });
+    const allOrders = [...firstPage.orders];
+    const totalPages = Math.max(1, firstPage.totalPages || 1);
+
+    if (totalPages > 1) {
+      const restPages = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, idx) =>
+          getMyOrders({ page: idx + 2, limit: 50 })
+        )
+      );
+      for (const res of restPages) {
+        allOrders.push(...res.orders);
+      }
+    }
+
+    return {
+      ...firstPage,
+      orders: allOrders,
+    };
+  }, []);
 
   const { data, error, loading, refetch } = useAsyncData(
     fetchAllOrders,
@@ -223,8 +240,8 @@ export default function CustomerOrdersPage() {
       ) : error ? (
         <EmptyStateCard
           icon={<Package className="h-5 w-5 text-indigo-600" />}
-          title="No orders available right now"
-          description="Your order history and tracking timeline will appear here as soon as orders are loaded."
+          title="Could not load orders"
+          description={error}
           onRetry={refetch}
           actionHref="/products"
           actionLabel="Start Shopping"
@@ -298,6 +315,11 @@ export default function CustomerOrdersPage() {
                           #{order.orderNumber}
                         </span>
                         <StatusBadge status={order.status} />
+                        {order.status === "pending" && (
+                          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200/80">
+                            Awaiting Seller Approval
+                          </span>
+                        )}
                         {order.paymentStatus && (
                           <StatusBadge status={order.paymentStatus} />
                         )}

@@ -6,10 +6,13 @@ import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
+  Clock,
   CreditCard,
   Loader2,
+  Package,
   RotateCcw,
   Store as StoreIcon,
+  Truck,
   XCircle,
 } from "lucide-react";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -150,10 +153,20 @@ export default function OrderDetailPage() {
         <div className="mt-6 rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xs sm:p-8 space-y-6">
           <div className="flex flex-col gap-3 border-b border-zinc-100 pb-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                Status: {order.status}
-              </span>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-zinc-950">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={order.status} />
+                {order.paymentStatus && (
+                  <StatusBadge status={order.paymentStatus} />
+                )}
+                {order.paymentMethod && (
+                  <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-700">
+                    {order.paymentMethod === "cod"
+                      ? "Cash on Delivery"
+                      : "Stripe Online"}
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-2 text-2xl font-bold tracking-tight text-zinc-950">
                 Order #{order.orderNumber}
               </h1>
               <p className="mt-0.5 text-xs text-zinc-500">
@@ -200,6 +213,66 @@ export default function OrderDetailPage() {
               </button>
             </div>
           </div>
+
+          {order.status === "pending" && (
+            <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-950">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div>
+                <p className="font-semibold">Awaiting seller approval</p>
+                <p className="mt-0.5 leading-relaxed text-amber-800">
+                  {order.paymentMethod === "cod"
+                    ? "Your Cash on Delivery order request has been sent to the seller. Once approved, they will prepare and ship your items."
+                    : order.paymentStatus === "paid" ||
+                        order.paymentStatus === "success" ||
+                        payment?.status === "paid" ||
+                        payment?.status === "success"
+                      ? "Your Stripe payment is confirmed. The seller is reviewing your order request for approval and fulfillment."
+                      : "Complete Stripe checkout above so the seller can review, approve, and ship your order."}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {order.status !== "cancelled" && (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              {[
+                { key: "placed", label: "Order Placed", icon: CreditCard, minIndex: 0 },
+                { key: "confirmed", label: "Seller Approved", icon: CheckCircle2, minIndex: 1 },
+                { key: "processing", label: "Processing", icon: Package, minIndex: 2 },
+                { key: "shipped", label: "Shipped", icon: Truck, minIndex: 3 },
+                { key: "delivered", label: "Delivered", icon: CheckCircle2, minIndex: 4 },
+              ].map((step) => {
+                const statusOrder = [
+                  "pending",
+                  "confirmed",
+                  "processing",
+                  "shipped",
+                  "delivered",
+                ];
+                const currentIdx = Math.max(0, statusOrder.indexOf(order.status));
+                const reached = currentIdx >= step.minIndex;
+                const Icon = step.icon;
+
+                return (
+                  <div
+                    key={step.key}
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+                      reached
+                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+                        : "border-zinc-200/80 bg-zinc-50/60 text-zinc-400"
+                    }`}
+                  >
+                    <Icon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        reached ? "text-emerald-600" : "text-zinc-400"
+                      }`}
+                    />
+                    <span className="truncate font-semibold">{step.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {actionNotice && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">

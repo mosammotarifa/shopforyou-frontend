@@ -45,6 +45,9 @@ export function normalizeOrder(
     orderNumber,
     status,
     orderStatus: status,
+    paymentMethod: order.paymentMethod ?? populatedOrder?.paymentMethod,
+    paymentStatus: order.paymentStatus ?? populatedOrder?.paymentStatus,
+    address: order.address ?? populatedOrder?.address,
     items: rawItems.map(normalizeOrderItem),
     subtotal: order.subtotal ?? 0,
     discount: order.discount ?? 0,
@@ -74,8 +77,16 @@ function unwrapOrderPayload(payload: Order | OrderDetailsData): Order {
 
     const subOrderItems = subOrders.flatMap((so) => so.items);
     const normalized = normalizeOrder(payload.order, subOrderItems);
+    const allDelivered =
+      subOrders.length > 0 &&
+      subOrders.every((so) => so.status === "delivered") &&
+      normalized.status !== "cancelled";
+    const resolvedStatus = allDelivered ? "delivered" : normalized.status;
+
     return {
       ...normalized,
+      status: resolvedStatus,
+      orderStatus: resolvedStatus,
       subOrders,
       sellers,
     };
@@ -99,7 +110,11 @@ export const getMyOrders = async (
 
   Object.entries(filters).forEach(([key, value]) => {
     if (value !== undefined) {
-      params.append(key, String(value));
+      const normalizedValue =
+        key === "limit" && typeof value === "number"
+          ? Math.min(50, Math.max(1, value))
+          : value;
+      params.append(key, String(normalizedValue));
     }
   });
 

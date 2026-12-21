@@ -7,9 +7,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   Loader2,
+  MapPin,
   Package,
   ShoppingCart,
+  Truck,
 } from "lucide-react";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -22,6 +25,15 @@ import {
 } from "@/services/seller-order.service";
 import type { OrderStatus } from "@/types/order.types";
 import type { SellerOrderStatus } from "@/types/seller-order.types";
+
+const NEXT_STATUS_META: Record<
+  SellerOrderStatus,
+  { label: string; activeHint: string }
+> = {
+  confirmed: { label: "Approve Order", activeHint: "Approved & Confirmed" },
+  processing: { label: "Start Processing", activeHint: "Processing" },
+  shipped: { label: "Mark Shipped", activeHint: "Shipped" },
+};
 
 const NEXT_STATUS_OPTIONS: SellerOrderStatus[] = [
   "confirmed",
@@ -92,10 +104,11 @@ export default function SellerOrdersPage() {
       <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-zinc-950">
-            Orders
+            Customer Orders &amp; Approvals
           </h2>
           <p className="mt-1 text-sm text-zinc-500">
-            Review customer orders for your store and update fulfillment status.
+            Approve paid or Cash on Delivery customer requests, pack items, and
+            manage shipment delivery.
           </p>
         </div>
 
@@ -181,6 +194,23 @@ export default function SellerOrdersPage() {
               const items = order.items ?? [];
               const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
               const isUpdating = updatingId === order._id;
+              const isTerminal =
+                order.status === "cancelled" || order.status === "delivered";
+              const nextStep: SellerOrderStatus | null =
+                order.status === "pending"
+                  ? "confirmed"
+                  : order.status === "confirmed"
+                    ? "processing"
+                    : order.status === "processing"
+                      ? "shipped"
+                      : null;
+              const locationSummary = [
+                order.address?.fullName,
+                order.address?.area,
+                order.address?.district,
+              ]
+                .filter(Boolean)
+                .join(" · ");
 
               return (
                 <li
@@ -194,6 +224,14 @@ export default function SellerOrdersPage() {
                           #{order.orderNumber}
                         </span>
                         <StatusBadge status={order.status} />
+                        {order.status === "pending" && (
+                          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-amber-800 ring-1 ring-inset ring-amber-200/80">
+                            Needs Approval
+                          </span>
+                        )}
+                        {order.paymentStatus && (
+                          <StatusBadge status={order.paymentStatus} />
+                        )}
                       </div>
                       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
                         <span>
@@ -202,33 +240,69 @@ export default function SellerOrdersPage() {
                             {formatCurrency(order.total)}
                           </strong>
                         </span>
+                        {order.paymentMethod && (
+                          <span className="inline-flex items-center gap-1">
+                            <CreditCard className="h-3.5 w-3.5 text-zinc-400" />
+                            {order.paymentMethod === "cod"
+                              ? "Cash on Delivery"
+                              : "Stripe Paid / Online"}
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5 text-zinc-400" />
                           {formatDate(order.createdAt)}
                         </span>
+                        {locationSummary && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 text-zinc-400" />
+                            {locationSummary}
+                          </span>
+                        )}
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {NEXT_STATUS_OPTIONS.map((status) => (
-                        <button
-                          key={status}
-                          type="button"
-                          disabled={
-                            isUpdating ||
-                            order.status === status ||
-                            order.status === "cancelled" ||
-                            order.status === "delivered"
-                          }
-                          onClick={() => handleStatusChange(order._id, status)}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold capitalize text-zinc-700 hover:bg-zinc-100 disabled:opacity-45 transition-colors"
+                      {NEXT_STATUS_OPTIONS.map((status) => {
+                        const isRecommended = nextStep === status;
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            disabled={
+                              isUpdating || order.status === status || isTerminal
+                            }
+                            onClick={() => handleStatusChange(order._id, status)}
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors disabled:opacity-45 ${
+                              isRecommended
+                                ? "bg-zinc-950 text-white hover:bg-zinc-800"
+                                : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+                            }`}
+                          >
+                            {isUpdating ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : status === "confirmed" ? (
+                              <CheckCircle2
+                                className={`h-3 w-3 ${
+                                  isRecommended
+                                    ? "text-emerald-400"
+                                    : "text-zinc-400"
+                                }`}
+                              />
+                            ) : null}
+                            {NEXT_STATUS_META[status].label}
+                          </button>
+                        );
+                      })}
+                      {(order.status === "shipped" ||
+                        order.status === "processing") && (
+                        <Link
+                          href={`/seller/shipments?subOrderId=${order._id}`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-500 transition-colors"
                         >
-                          {isUpdating && (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          )}
-                          Mark {status}
-                        </button>
-                      ))}
+                          <Truck className="h-3.5 w-3.5" />
+                          Manage Delivery
+                        </Link>
+                      )}
                     </div>
                   </div>
 

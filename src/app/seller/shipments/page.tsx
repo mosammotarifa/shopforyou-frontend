@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { Suspense, useCallback, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   Loader2,
@@ -24,15 +25,18 @@ const SHIPMENT_STATUSES: ShipmentStatus[] = [
   "delivered",
 ];
 
-export default function SellerShipmentsPage() {
+function SellerShipmentsContent() {
+  const searchParams = useSearchParams();
+  const initialSubOrderId = searchParams.get("subOrderId") ?? "";
+
   const fetchShipments = useCallback(() => getMyShipments(), []);
   const { data: shipments, error, loading, refetch } = useAsyncData(
     fetchShipments,
     "seller-shipments"
   );
 
-  const [showForm, setShowForm] = useState(false);
-  const [subOrderId, setSubOrderId] = useState("");
+  const [showForm, setShowForm] = useState(Boolean(initialSubOrderId));
+  const [subOrderId, setSubOrderId] = useState(initialSubOrderId);
   const [courierName, setCourierName] = useState("");
   const [trackingNumber, setTrackingNumber] = useState("");
   const [trackingUrl, setTrackingUrl] = useState("");
@@ -261,5 +265,19 @@ export default function SellerShipmentsPage() {
         </ul>
       )}
     </div>
+  );
+}
+
+export default function SellerShipmentsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-6xl space-y-6">
+          <div className="h-24 animate-pulse rounded-2xl border border-zinc-200 bg-white" />
+        </div>
+      }
+    >
+      <SellerShipmentsContent />
+    </Suspense>
   );
 }

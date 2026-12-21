@@ -32,14 +32,16 @@ export const updateShipmentStatus = async (
 };
 
 export const getMyShipments = async (): Promise<Shipment[]> => {
-  const result = await apiRequest<{ data: Shipment[] }>(
-    "/shipments/my-shipments",
-    {
-      method: "GET",
-      fallbackError: "Failed to fetch shipments",
-    },
-  );
-  return result.data;
+  const result = await apiRequest<{
+    data: Shipment[] | { shipments?: Shipment[] };
+  }>("/shipments/my-shipments", {
+    method: "GET",
+    fallbackError: "Failed to fetch shipments",
+  });
+  const data = result?.data;
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.shipments)) return data.shipments;
+  return [];
 };
 
 export const getShipmentDetails = async (
