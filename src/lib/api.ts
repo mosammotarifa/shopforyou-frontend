@@ -1,5 +1,5 @@
 export interface ApiErrorSource {
-  path?: string | number;
+  path?: string | number | Array<string | number>;
   field?: string;
   message?: string;
 }
@@ -35,6 +35,15 @@ export function getApiRootUrl(): string {
   return raw.replace(/\/+$/, "").replace(/\/api$/i, "");
 }
 
+function formatErrorPath(
+  path?: string | number | Array<string | number>
+): string {
+  if (Array.isArray(path)) {
+    return path.map(String).filter(Boolean).join(".");
+  }
+  return path !== undefined && path !== null ? String(path) : "";
+}
+
 export function formatApiErrorMessage(
   payload: ApiErrorPayload | null,
   fallback: string
@@ -45,13 +54,14 @@ export function formatApiErrorMessage(
   if (Array.isArray(payload.errorSources)) {
     for (const src of payload.errorSources) {
       if (src?.message) {
-        details.push(src.path ? `${src.path}: ${src.message}` : src.message);
+        const pathLabel = formatErrorPath(src.path);
+        details.push(pathLabel ? `${pathLabel}: ${src.message}` : src.message);
       }
     }
   } else if (Array.isArray(payload.errors)) {
     for (const err of payload.errors) {
       if (err?.message) {
-        const key = err.field || err.path;
+        const key = err.field || formatErrorPath(err.path);
         details.push(key ? `${key}: ${err.message}` : err.message);
       }
     }

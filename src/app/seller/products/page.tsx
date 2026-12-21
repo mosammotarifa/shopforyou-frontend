@@ -5,11 +5,14 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   CheckCircle2,
+  Clock,
   Package,
+  Pencil,
   Plus,
   Search,
   Send,
   ShoppingBag,
+  Store as StoreIcon,
   Trash2,
 } from "lucide-react";
 import EmptyStateCard from "@/components/shared/EmptyStateCard";
@@ -18,6 +21,7 @@ import {
   getMyProducts,
   submitProductForReview,
 } from "@/services/product.service";
+import { getMyStore } from "@/services/store.service";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useToast } from "@/hooks/useToast";
@@ -31,13 +35,24 @@ export default function SellerProductsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const fetchMyProducts = useCallback(() => getMyProducts(), []);
-  const { data: products, error, loading, refetch } = useAsyncData(
-    fetchMyProducts,
+  const fetchProductsAndStore = useCallback(async () => {
+    const store = await getMyStore().catch(() => null);
+    if (!store) {
+      return { store: null, products: [] };
+    }
+    const products = await getMyProducts();
+    return { store, products };
+  }, []);
+  const { data: bundle, error, loading, refetch } = useAsyncData(
+    fetchProductsAndStore,
     "seller-my-products"
   );
 
-  const filtered = (products ?? []).filter((p) => {
+  const store = bundle?.store ?? null;
+  const isStoreApproved = store?.status === "approved";
+
+  const productList = Array.isArray(bundle?.products) ? bundle.products : [];
+  const filtered = productList.filter((p) => {
     const q = search.trim().toLowerCase();
     return (
       !q ||
@@ -99,14 +114,45 @@ export default function SellerProductsPage() {
           </p>
         </div>
 
-        <Link
-          href="/seller/products/create"
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
-        >
-          <Plus className="h-4 w-4 text-amber-400" />
-          Add Product
-        </Link>
+        {isStoreApproved ? (
+          <Link
+            href="/seller/products/create"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
+          >
+            <Plus className="h-4 w-4 text-amber-400" />
+            Add Product
+          </Link>
+        ) : (
+          <Link
+            href="/seller/store"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-500 transition-colors"
+          >
+            <StoreIcon className="h-4 w-4" />
+            {store ? "Check Store Approval" : "Create Store & Apply"}
+          </Link>
+        )}
       </div>
+
+      {!loading && !isStoreApproved && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div>
+            <p className="font-semibold">
+              {!store
+                ? "Store profile required before adding products"
+                : `Store status: ${store.status}`}
+            </p>
+            <p className="mt-0.5 text-amber-800">
+              {!store
+                ? "Complete your seller store profile and submit it for admin approval to unlock product creation."
+                : store.status === "pending"
+                  ? "Your store is awaiting admin approval. Product creation unlocks once approved."
+                  : store.rejectionReason ||
+                    "Please update your store profile before adding new products."}
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="flex items-center rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-xs">
         <div className="relative w-full sm:max-w-xs">
@@ -162,22 +208,37 @@ export default function SellerProductsPage() {
             No products found
           </h3>
           <p className="mt-1 max-w-sm text-xs leading-relaxed text-zinc-500">
-            Add your first product listing to start selling on ShopForYou.
+            {isStoreApproved
+              ? "Add your first product listing to start selling on ShopForYou."
+              : "Complete your store profile and wait for admin approval before adding products."}
           </p>
           <Link
-            href="/seller/products/create"
+            href={isStoreApproved ? "/seller/products/create" : "/seller/store"}
             className="mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
           >
-            <Plus className="h-4 w-4 text-amber-400" />
-            Create First Product
+            {isStoreApproved ? (
+              <>
+                <Plus className="h-4 w-4 text-amber-400" />
+                Create First Product
+              </>
+            ) : (
+              <>
+                <StoreIcon className="h-4 w-4 text-amber-400" />
+                {store ? "View Store Approval" : "Create Store & Apply"}
+              </>
+            )}
           </Link>
         </div>
       ) : (
         <ul className="divide-y divide-zinc-200/80 rounded-2xl border border-zinc-200/80 bg-white px-5 shadow-xs">
           {filtered.map((product) => {
-            const firstVariant = product.variants[0];
-            const totalStock = product.variants.reduce(
-              (sum, v) => sum + v.stock,
+            const variants = Array.isArray(product.variants)
+              ? product.variants
+              : [];
+            const images = Array.isArray(product.images) ? product.images : [];
+            const firstVariant = variants[0];
+            const totalStock = variants.reduce(
+              (sum, v) => sum + (v.stock ?? 0),
               0
             );
 
@@ -188,9 +249,9 @@ export default function SellerProductsPage() {
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-100">
-                    {product.images[0] ? (
+                    {images[0] ? (
                       <Image
-                        src={product.images[0]}
+                        src={images[0]}
                         alt={product.name}
                         width={48}
                         height={48}
@@ -213,7 +274,7 @@ export default function SellerProductsPage() {
                       )}
                     </div>
                     <p className="text-xs text-zinc-500">
-                      {product.variants.length} variant(s) · Stock: {totalStock}
+                      {variants.length} variant(s) · Stock: {totalStock}
                     </p>
                   </div>
                 </div>
@@ -235,6 +296,13 @@ export default function SellerProductsPage() {
                       Submit
                     </button>
                   )}
+                  <Link
+                    href={`/seller/products/${product._id}/edit`}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+                  >
+                    <Pencil className="h-3 w-3 text-amber-600" />
+                    Edit
+                  </Link>
                   <Link
                     href={`/products/${product._id}`}
                     className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"

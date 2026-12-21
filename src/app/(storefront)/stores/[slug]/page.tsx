@@ -147,7 +147,7 @@ export default function StoreDetailPage() {
           ) : (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {data.products.map((product) => {
-                const variant = product.variants[0];
+                const variant = product.variants?.[0];
                 const price = variant?.discountPrice ?? variant?.price;
                 return (
                   <Link
@@ -156,7 +156,7 @@ export default function StoreDetailPage() {
                     className="group overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-xs hover:shadow-md transition-all"
                   >
                     <div className="aspect-[4/3] w-full bg-zinc-100 flex items-center justify-center overflow-hidden">
-                      {product.images[0] ? (
+                      {product.images?.[0] ? (
                         <Image
                           src={product.images[0]}
                           alt={product.name}

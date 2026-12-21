@@ -90,8 +90,8 @@ export default function Home() {
   const stores = data?.stores ?? [];
   const spotlightProduct = products[0];
   const spotlightVariant =
-    spotlightProduct?.variants.find((v) => v.stock > 0) ??
-    spotlightProduct?.variants[0];
+    spotlightProduct?.variants?.find((v) => v.stock > 0) ??
+    spotlightProduct?.variants?.[0];
 
   const handleHeroSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -202,7 +202,7 @@ export default function Home() {
                   href={`/products/${spotlightProduct._id}`}
                   className="mt-5 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl bg-white/5 ring-1 ring-white/10"
                 >
-                  {spotlightProduct.images[0] ? (
+                  {spotlightProduct.images?.[0] ? (
                     <Image
                       src={spotlightProduct.images[0]}
                       alt={spotlightProduct.name}
@@ -494,9 +494,9 @@ export default function Home() {
         ) : (
           <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {products.map((product) => {
+              const variants = product.variants ?? [];
               const variant =
-                product.variants.find((v) => v.stock > 0) ??
-                product.variants[0];
+                variants.find((v) => v.stock > 0) ?? variants[0];
               const price = variant?.discountPrice ?? variant?.price;
               const hasDiscount =
                 variant?.discountPrice !== undefined &&
@@ -514,7 +514,7 @@ export default function Home() {
                       href={`/products/${product._id}`}
                       className="flex h-full w-full items-center justify-center"
                     >
-                      {product.images[0] ? (
+                      {product.images?.[0] ? (
                         <Image
                           src={product.images[0]}
                           alt={product.name}

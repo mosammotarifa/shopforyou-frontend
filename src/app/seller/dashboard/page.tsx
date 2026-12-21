@@ -47,10 +47,10 @@ export default function SellerDashboardPage() {
         <EmptyStateCard
           icon={<Store className="h-5 w-5 text-amber-600" />}
           title="Seller overview isn&apos;t ready yet"
-          description="Set up your storefront and list your first product to start seeing live sales, earnings, and order metrics here."
+          description="Create your seller store profile and apply for admin approval to unlock product listings, orders, and earnings metrics."
           onRetry={refetch}
           actionHref="/seller/store"
-          actionLabel="Manage Store"
+          actionLabel="Create Store & Apply"
         />
       </div>
     );
@@ -106,23 +106,55 @@ export default function SellerDashboardPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {!stats.store && (
+          {!stats.store || stats.store.status !== "approved" ? (
             <Link
               href="/seller/store"
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-zinc-200 px-4 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-500 transition-colors"
             >
-              Setup Store
+              <Store className="h-4 w-4" />
+              {!stats.store
+                ? "Create Store & Apply"
+                : `Store Status: ${stats.store.status}`}
+            </Link>
+          ) : (
+            <Link
+              href="/seller/products/create"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
+            >
+              <Plus className="h-4 w-4 text-amber-400" />
+              Add Product
             </Link>
           )}
-          <Link
-            href="/seller/products/create"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
-          >
-            <Plus className="h-4 w-4 text-amber-400" />
-            Add Product
-          </Link>
         </div>
       </div>
+
+      {(!stats.store || stats.store.status !== "approved") && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-5 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-semibold">
+              {!stats.store
+                ? "Step 2: Create your store profile & apply for admin approval"
+                : stats.store.status === "pending"
+                  ? "Store application pending administrator approval"
+                  : `Store status: ${stats.store.status}`}
+            </p>
+            <p className="mt-0.5 text-amber-800">
+              {!stats.store
+                ? "Submit your storefront details to apply for admin approval. Product creation unlocks once approved."
+                : stats.store.status === "pending"
+                  ? "An administrator will review your store soon. Product creation unlocks automatically once approved."
+                  : "Please review your store settings on the Store Profile page."}
+            </p>
+          </div>
+          <Link
+            href="/seller/store"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-zinc-950 px-4 font-semibold text-white hover:bg-zinc-800 transition-colors"
+          >
+            Open Store Profile
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
 
       {/* KPI Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

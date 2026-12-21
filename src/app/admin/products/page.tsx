@@ -131,7 +131,7 @@ export default function AdminProductsPage() {
                     {product.name}
                   </p>
                   <p className="mt-0.5 text-xs text-zinc-500">
-                    {product.brand || "Unbranded"} · {product.variants.length}{" "}
+                    {product.brand || "Unbranded"} · {(product.variants ?? []).length}{" "}
                     variant(s) · Store: {product.storeId}
                   </p>
                 </div>

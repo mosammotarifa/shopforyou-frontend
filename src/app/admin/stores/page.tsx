@@ -15,7 +15,8 @@ import {
   rejectStore,
 } from "@/services/admin-store.service";
 import type { StoreStatus } from "@/types/store.types";
-import { useAsyncData } from "@/lib/use-async-data";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useToast } from "@/hooks/useToast";
 
 const STORE_FILTERS: ("" | StoreStatus)[] = [
   "",
@@ -33,6 +34,7 @@ const STATUS_STYLE: Record<StoreStatus, string> = {
 };
 
 export default function AdminStoresPage() {
+  const toast = useToast();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | StoreStatus>("");
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -69,12 +71,15 @@ export default function AdminStoresPage() {
     setBusyId(id);
     try {
       const result = await approveStore(id);
-      setNotice(result.message || "Store approved.");
+      const msg = result.message || "Store approved.";
+      setNotice(msg);
+      toast.success("Store approved", msg);
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Failed to approve store."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Failed to approve store.";
+      setActionError(msg);
+      toast.error("Approval failed", msg);
     } finally {
       setBusyId(null);
     }
@@ -94,12 +99,15 @@ export default function AdminStoresPage() {
       });
       setRejectingId(null);
       setRejectionReason("");
-      setNotice(result.message || "Store rejected.");
+      const msg = result.message || "Store rejected.";
+      setNotice(msg);
+      toast.info("Store rejected", msg);
       refetch();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Failed to reject store."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Failed to reject store.";
+      setActionError(msg);
+      toast.error("Rejection failed", msg);
     } finally {
       setBusyId(null);
     }

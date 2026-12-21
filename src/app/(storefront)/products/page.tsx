@@ -9,12 +9,13 @@ import React, {
 } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Check,
   ChevronLeft,
   ChevronRight,
+  FolderTree,
   Heart,
   Package,
   RotateCcw,
@@ -51,27 +52,26 @@ const SORT_OPTIONS = [
 ] as const;
 
 function getPrimaryVariant(product: Product): ProductVariant | undefined {
-  return (
-    product.variants.find((variant) => variant.stock > 0) ?? product.variants[0]
-  );
+  const variants = product.variants ?? [];
+  return variants.find((variant) => variant.stock > 0) ?? variants[0];
 }
 
 function ProductsListingContent() {
   const { data: session } = useSession();
   const isAdmin = (session?.user?.role as string | undefined) === "admin";
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const initialCategoryId = searchParams.get("categoryId") ?? "";
-  const initialSearch = searchParams.get("search") ?? "";
+  const categoryId = searchParams.get("categoryId") ?? "";
+  const urlSearch = searchParams.get("search") ?? "";
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
-  const [searchInput, setSearchInput] = useState(initialSearch);
-  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(urlSearch);
   const [brandInput, setBrandInput] = useState("");
   const [debouncedBrand, setDebouncedBrand] = useState("");
-  const [categoryId, setCategoryId] = useState(initialCategoryId);
   const [minPrice, setMinPrice] = useState<string>("");
   const [maxPrice, setMaxPrice] = useState<string>("");
   const [sort, setSort] = useState<string>("");
-  const [page, setPage] = useState<number>(1);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState<boolean>(true);
@@ -197,22 +197,71 @@ function ProductsListingContent() {
   const loading = productState.resolvedKey !== requestKey;
   const { products, total, totalPages, error } = productState;
 
+  const updateUrlParams = (updates: {
+    categoryId?: string | null;
+    search?: string | null;
+    page?: number | null;
+  }) => {
+    const next = new URLSearchParams(searchParams.toString());
+
+    if (updates.categoryId !== undefined) {
+      if (updates.categoryId) {
+        next.set("categoryId", updates.categoryId);
+      } else {
+        next.delete("categoryId");
+      }
+    }
+
+    if (updates.search !== undefined) {
+      if (updates.search) {
+        next.set("search", updates.search);
+      } else {
+        next.delete("search");
+      }
+    }
+
+    if (updates.page !== undefined) {
+      if (updates.page && updates.page > 1) {
+        next.set("page", String(updates.page));
+      } else {
+        next.delete("page");
+      }
+    }
+
+    const query = next.toString();
+    router.replace(query ? `/products?${query}` : "/products", { scroll: false });
+  };
+
+  const setCategoryId = (nextCategoryId: string) => {
+    updateUrlParams({ categoryId: nextCategoryId || null, page: 1 });
+  };
+
+  const setPage = (nextPage: number | ((prev: number) => number)) => {
+    const resolved =
+      typeof nextPage === "function" ? nextPage(page) : nextPage;
+    updateUrlParams({ page: Math.max(1, resolved) });
+  };
+
   const categoryNameMap = useMemo(() => {
     const map = new Map<string, string>();
     categories.forEach((cat) => map.set(cat._id, cat.name));
     return map;
   }, [categories]);
 
+  const activeCategory = useMemo(
+    () => categories.find((cat) => cat._id === categoryId) ?? null,
+    [categories, categoryId]
+  );
+
   const resetFilters = () => {
     setSearchInput("");
     setDebouncedSearch("");
     setBrandInput("");
     setDebouncedBrand("");
-    setCategoryId("");
     setMinPrice("");
     setMaxPrice("");
     setSort("");
-    setPage(1);
+    router.replace("/products", { scroll: false });
   };
 
   const handleAddToCart = (product: Product, variant: ProductVariant) => {
@@ -231,23 +280,35 @@ function ProductsListingContent() {
     maxPrice !== "" ||
     sort !== "";
 
-  const startCount = total === 0 ? 0 : (page - 1) * ITEMS_PER_PAGE + 1;
-  const endCount = Math.min(page * ITEMS_PER_PAGE, total);
+  const startCount = total <= 0 ? 0 : (page - 1) * ITEMS_PER_PAGE + 1;
+  const endCount = total <= 0 ? 0 : Math.min(page * ITEMS_PER_PAGE, total);
 
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
       {/* 1. Page Heading */}
       <div className="flex flex-col gap-4 border-b border-zinc-200 pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-600">
-            ShopForYou Catalog
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-widest text-indigo-600">
+            <Link href="/products" className="hover:text-indigo-500">
+              ShopForYou Catalog
+            </Link>
+            {activeCategory && (
+              <>
+                <span className="text-zinc-300">/</span>
+                <span className="text-zinc-600">{activeCategory.name}</span>
+              </>
+            )}
+          </div>
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-zinc-950 sm:text-4xl">
-            All Products
+            {activeCategory ? activeCategory.name : "All Products"}
           </h1>
           <p className="mt-1.5 text-sm text-zinc-500">
             {loading ? (
               "Loading products..."
+            ) : total === 0 ? (
+              activeCategory
+                ? `0 products currently available in ${activeCategory.name}`
+                : "Showing 0 products"
             ) : (
               <>
                 Showing{" "}
@@ -270,7 +331,7 @@ function ProductsListingContent() {
               value={searchInput}
               onChange={(e) => {
                 setSearchInput(e.target.value);
-                setPage(1);
+                if (page !== 1) setPage(1);
               }}
               placeholder="Search products..."
               aria-label="Search products"
@@ -281,7 +342,8 @@ function ProductsListingContent() {
                 type="button"
                 onClick={() => {
                   setSearchInput("");
-                  setPage(1);
+                  setDebouncedSearch("");
+                  updateUrlParams({ search: null, page: 1 });
                 }}
                 aria-label="Clear search"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
@@ -298,7 +360,7 @@ function ProductsListingContent() {
               value={sort}
               onChange={(e) => {
                 setSort(e.target.value);
-                setPage(1);
+                if (page !== 1) setPage(1);
               }}
               className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 focus:border-zinc-950 focus:outline-none"
             >
@@ -313,9 +375,9 @@ function ProductsListingContent() {
       </div>
 
       {/* Filters + Product Grid */}
-      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+      <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         {/* Sidebar Filters */}
-        <aside className="space-y-6 lg:col-span-3">
+        <aside className="space-y-6 lg:sticky lg:top-24 lg:col-span-3">
           <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs space-y-6">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
               <h2 className="text-sm font-semibold text-zinc-950">Filters</h2>
@@ -336,14 +398,11 @@ function ProductsListingContent() {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                 Category
               </h3>
-              <div className="mt-3 space-y-1.5">
+              <div className="mt-3 max-h-72 space-y-1 overflow-y-auto pr-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    setCategoryId("");
-                    setPage(1);
-                  }}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                  onClick={() => setCategoryId("")}
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${
                     categoryId === ""
                       ? "bg-zinc-950 text-white"
                       : "text-zinc-700 hover:bg-zinc-100"
@@ -368,17 +427,17 @@ function ProductsListingContent() {
                       <button
                         key={cat._id}
                         type="button"
-                        onClick={() => {
-                          setCategoryId(cat._id);
-                          setPage(1);
-                        }}
-                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                        onClick={() => setCategoryId(cat._id)}
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${
                           active
                             ? "bg-zinc-950 text-white"
                             : "text-zinc-700 hover:bg-zinc-100"
                         }`}
                       >
                         <span className="truncate">{cat.name}</span>
+                        {active && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        )}
                       </button>
                     );
                   })
@@ -513,7 +572,105 @@ function ProductsListingContent() {
         </aside>
 
         {/* 6. Product Grid & 9. Pagination */}
-        <section className="lg:col-span-9">
+        <section className="space-y-6 lg:col-span-9">
+          {activeCategory && (
+            <div className="flex flex-col gap-4 rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-950 text-amber-400">
+                  {activeCategory.image ? (
+                    <Image
+                      src={activeCategory.image}
+                      alt={activeCategory.name}
+                      width={56}
+                      height={56}
+                      unoptimized
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <FolderTree className="h-6 w-6" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">
+                    Department Filter
+                  </p>
+                  <h2 className="truncate text-base font-bold text-zinc-950">
+                    {activeCategory.name}
+                  </h2>
+                  {activeCategory.description && (
+                    <p className="mt-0.5 line-clamp-1 text-xs text-zinc-500">
+                      {activeCategory.description}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCategoryId("")}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 self-start rounded-full border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 sm:self-center"
+              >
+                All Categories
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {hasActiveFilters && (
+            <div className="flex flex-wrap items-center gap-2">
+              {categoryId && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryId("")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                >
+                  Category: {activeCategory?.name ?? categoryId}
+                  <X className="h-3 w-3 text-zinc-400" />
+                </button>
+              )}
+              {debouncedSearch && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput("");
+                    setDebouncedSearch("");
+                    updateUrlParams({ search: null, page: 1 });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                >
+                  Search: {debouncedSearch}
+                  <X className="h-3 w-3 text-zinc-400" />
+                </button>
+              )}
+              {debouncedBrand && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBrandInput("");
+                    setDebouncedBrand("");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                >
+                  Brand: {debouncedBrand}
+                  <X className="h-3 w-3 text-zinc-400" />
+                </button>
+              )}
+              {(minPrice || maxPrice) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMinPrice("");
+                    setMaxPrice("");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                >
+                  Price: ${minPrice || 0} – {maxPrice ? `$${maxPrice}` : "Any"}
+                  <X className="h-3 w-3 text-zinc-400" />
+                </button>
+              )}
+            </div>
+          )}
+
           {loading ? (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 6 }, (_, i) => (
@@ -542,26 +699,37 @@ function ProductsListingContent() {
               rounded="3xl"
             />
           ) : products.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-zinc-300 bg-white px-6 py-20 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-500">
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-zinc-300 bg-white px-6 py-20 text-center shadow-xs">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
                 <Package className="h-6 w-6" />
               </div>
-              <h2 className="mt-4 text-base font-semibold text-zinc-950">
-                No products found
+              <h2 className="mt-4 text-lg font-semibold text-zinc-950">
+                {activeCategory
+                  ? `No products in ${activeCategory.name} yet`
+                  : "No products found"}
               </h2>
-              <p className="mt-1 max-w-sm text-xs text-zinc-500">
-                Try adjusting your search keywords, brand, category, or price
-                range filters.
+              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-500">
+                {activeCategory
+                  ? "No active listings match this department yet. Browse all marketplace products or explore another category."
+                  : "Try adjusting your search keywords, brand, category, or price range filters."}
               </p>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="mt-5 rounded-full bg-zinc-950 px-5 py-2 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors"
+                  >
+                    View All Products
+                  </button>
+                )}
+                <Link
+                  href="/categories"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition-colors"
                 >
-                  Clear All Filters
-                </button>
-              )}
+                  Browse Categories
+                </Link>
+              </div>
             </div>
           ) : (
             <>
@@ -584,7 +752,7 @@ function ProductsListingContent() {
                           100
                       )
                     : 0;
-                  const inStock = product.variants.some((v) => v.stock > 0);
+                  const inStock = (product.variants ?? []).some((v) => v.stock > 0);
                   const isWishlisted = wishlistIds.includes(product._id);
                   const isAdded = recentlyAddedId === product._id;
                   const categoryLabel =
@@ -750,7 +918,7 @@ function ProductsListingContent() {
                   </span>
                 </p>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     disabled={page <= 1}

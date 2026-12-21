@@ -42,6 +42,13 @@ export interface ProductFilters {
   limit?: number;
 }
 
+export interface ProductPagination {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export interface ProductResponse {
   success: boolean;
   message: string;
@@ -51,6 +58,7 @@ export interface ProductResponse {
     page: number;
     limit: number;
     totalPages: number;
+    pagination?: Partial<ProductPagination>;
   };
 }
 

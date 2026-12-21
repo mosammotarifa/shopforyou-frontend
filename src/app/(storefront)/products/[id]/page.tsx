@@ -65,10 +65,11 @@ export default function ProductDetailPage() {
   );
 
   const product = data?.product ?? null;
+  const variants = product?.variants ?? [];
   const activeVariant: ProductVariant | undefined =
-    product?.variants.find((v) => v._id === selectedVariantId) ??
-    product?.variants.find((v) => v.stock > 0) ??
-    product?.variants[0];
+    variants.find((v) => v._id === selectedVariantId) ??
+    variants.find((v) => v.stock > 0) ??
+    variants[0];
 
   const handleAddToCart = () => {
     if (!product || !activeVariant) return;
@@ -228,13 +229,13 @@ export default function ProductDetailPage() {
                   </div>
                 )}
 
-                {product && product.variants.length > 0 && (
+                {product && variants.length > 0 && (
                   <div className="mt-6">
                     <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                       Select Variant (SKU)
                     </p>
                     <div className="mt-2.5 flex flex-wrap gap-2">
-                      {product.variants.map((variant) => {
+                      {variants.map((variant) => {
                         const selected = activeVariant?._id === variant._id;
                         return (
                           <button

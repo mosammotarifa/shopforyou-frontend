@@ -1,15 +1,21 @@
 import { apiRequest } from "@/lib/api";
+import { normalizeProduct } from "@/services/product.service";
 import type {
   AdminProductActionResponse,
   PendingProductsResponse,
   RejectProductInput,
 } from "@/types/admin-product.types";
 
-export const getPendingProducts = (): Promise<PendingProductsResponse> =>
-  apiRequest<PendingProductsResponse>("/admin/products", {
+export const getPendingProducts = async (): Promise<PendingProductsResponse> => {
+  const res = await apiRequest<PendingProductsResponse>("/admin/products", {
     method: "GET",
     fallbackError: "Admin product request failed",
   });
+  return {
+    ...res,
+    data: Array.isArray(res?.data) ? res.data.map(normalizeProduct) : [],
+  };
+};
 
 export const approveProduct = (
   productId: string,

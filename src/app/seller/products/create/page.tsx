@@ -3,24 +3,47 @@
 import React, { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Loader2, PackagePlus } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  PackagePlus,
+  Store as StoreIcon,
+} from "lucide-react";
 import { getCategories } from "@/services/category.service";
 import {
   createProduct,
   createProductVariant,
   submitProductForReview,
 } from "@/services/product.service";
-import { useAsyncData } from "@/lib/use-async-data";
+import { getMyStore } from "@/services/store.service";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { useToast } from "@/hooks/useToast";
+import EmptyStateCard from "@/components/shared/EmptyStateCard";
 
 export default function CreateSellerProductPage() {
   const router = useRouter();
-  const fetchCategories = useCallback(() => getCategories(), []);
-  const { data: categories } = useAsyncData(
-    fetchCategories,
-    "seller-create-categories"
+  const toast = useToast();
+
+  const fetchCreateContext = useCallback(async () => {
+    const [store, categories] = await Promise.all([
+      getMyStore().catch(() => null),
+      getCategories().catch(() => []),
+    ]);
+    return {
+      store,
+      categories: categories.filter((c) => c.isActive),
+    };
+  }, []);
+
+  const { data, loading, refetch } = useAsyncData(
+    fetchCreateContext,
+    "seller-create-product-context"
   );
 
-  const activeCategories = (categories ?? []).filter((c) => c.isActive);
+  const store = data?.store ?? null;
+  const activeCategories = data?.categories ?? [];
 
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -42,6 +65,11 @@ export default function CreateSellerProductPage() {
     e.preventDefault();
     setError(null);
     setSuccess(null);
+
+    if (!store || store.status !== "approved") {
+      setError("Your store must be approved by an admin before creating products.");
+      return;
+    }
 
     if (!resolvedCategoryId) {
       setError("Please select a category.");
@@ -74,15 +102,84 @@ export default function CreateSellerProductPage() {
       }
 
       setSuccess("Product created successfully.");
-      router.push("/seller/products");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not create product."
+      toast.success(
+        submitNow ? "Product created & submitted for review" : "Product created"
       );
+      router.push("/seller/products");
+      router.refresh();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Could not create product.";
+      setError(msg);
+      toast.error("Product creation failed", msg);
     } finally {
       setSaving(false);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-6">
+        <div className="h-16 animate-pulse rounded-2xl border border-zinc-200 bg-white" />
+        <div className="h-96 animate-pulse rounded-2xl border border-zinc-200 bg-white" />
+      </div>
+    );
+  }
+
+  if (!store) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-6">
+        <Link
+          href="/seller/products"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-950"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Products
+        </Link>
+
+        <EmptyStateCard
+          icon={<StoreIcon className="h-5 w-5 text-amber-600" />}
+          title="Create your store profile first"
+          description="Before listing products, you must create your seller store profile and apply for administrator approval."
+          onRetry={refetch}
+          actionHref="/seller/store"
+          actionLabel="Create Store & Apply"
+        />
+      </div>
+    );
+  }
+
+  if (store.status !== "approved") {
+    return (
+      <div className="mx-auto max-w-4xl space-y-6">
+        <Link
+          href="/seller/products"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-950"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Products
+        </Link>
+
+        <EmptyStateCard
+          icon={<Clock className="h-5 w-5 text-amber-600" />}
+          title={
+            store.status === "pending"
+              ? "Waiting for admin store approval"
+              : `Store application is ${store.status}`
+          }
+          description={
+            store.status === "pending"
+              ? `Your store "${store.name}" has been submitted for administrator review. Product creation will unlock once approved.`
+              : store.rejectionReason ||
+                `Your store "${store.name}" is currently ${store.status}. Update your store profile or contact an administrator.`
+          }
+          onRetry={refetch}
+          actionHref="/seller/store"
+          actionLabel="View Store Profile"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -98,8 +195,8 @@ export default function CreateSellerProductPage() {
           Create Product
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
-          Create a new product and initial SKU variant for your ShopForYou
-          storefront.
+          Create a new product and initial SKU variant for{" "}
+          <span className="font-semibold text-zinc-800">{store.name}</span>.
         </p>
       </div>
 

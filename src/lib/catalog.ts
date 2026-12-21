@@ -104,7 +104,7 @@ export function addToStoredCart(
           sku: variant.sku,
           name: product.name,
           price: effectivePrice,
-          image: product.images[0],
+          image: product.images?.[0],
           quantity: 1,
         },
       ];

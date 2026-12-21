@@ -8,6 +8,8 @@ export interface Store {
   _id: string;
   name: string;
   slug: string;
+  email?: string;
+  phone?: string;
   description?: string;
   logo?: string;
   banner?: string;
@@ -27,6 +29,8 @@ export interface StoreResponse {
 
 export interface CreateStoreInput {
   name: string;
+  email: string;
+  phone: string;
   description: string;
   logo?: string;
   banner?: string;

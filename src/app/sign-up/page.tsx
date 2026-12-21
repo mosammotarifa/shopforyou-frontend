@@ -106,7 +106,7 @@ export default function SignUpPage() {
           : null;
 
       router.push(
-        safeCallback ?? (values.role === "seller" ? "/seller/dashboard" : "/")
+        safeCallback ?? (values.role === "seller" ? "/seller/store" : "/")
       );
       router.refresh();
     } catch {

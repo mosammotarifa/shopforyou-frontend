@@ -96,6 +96,11 @@ export type CategoryFormValues = z.infer<typeof categorySchema>;
 
 export const storeSchema = z.object({
   name: z.string().trim().min(2, "Store name must be at least 2 characters."),
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid store contact email address."),
+  phone: bangladeshPhoneSchema,
   description: z
     .string()
     .trim()
@@ -127,6 +132,78 @@ export const createProductSchema = z.object({
 });
 
 export type CreateProductFormValues = z.infer<typeof createProductSchema>;
+
+export const updateProductSchema = z.object({
+  name: z.string().trim().min(2, "Product name is required."),
+  categoryId: z.string().trim().min(1, "Please select a category."),
+  brand: z.string().trim().optional().or(z.literal("")),
+  imageUrl: optionalUrlSchema,
+  description: z
+    .string()
+    .trim()
+    .min(10, "Description must be at least 10 characters."),
+});
+
+export type UpdateProductFormValues = z.infer<typeof updateProductSchema>;
+
+const variantBaseFields = {
+  price: z
+    .string()
+    .trim()
+    .min(1, "Price is required.")
+    .refine(
+      (v) => Number.isFinite(Number(v)) && Number(v) > 0,
+      "Price must be greater than 0.",
+    ),
+  discountPrice: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(""))
+    .refine(
+      (v) => !v || (Number.isFinite(Number(v)) && Number(v) > 0),
+      "Discount price must be greater than 0.",
+    ),
+  stock: z
+    .string()
+    .trim()
+    .min(1, "Stock is required.")
+    .refine((v) => /^\d+$/.test(v), "Stock must be a non-negative integer."),
+};
+
+function validateDiscountBelowPrice(
+  values: { price: string; discountPrice?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (!values.discountPrice) return;
+  const price = Number(values.price);
+  const discount = Number(values.discountPrice);
+  if (Number.isFinite(price) && Number.isFinite(discount) && discount >= price) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["discountPrice"],
+      message: "Discount price must be less than regular price.",
+    });
+  }
+}
+
+export const updateVariantSchema = z
+  .object({
+    ...variantBaseFields,
+    isActive: z.boolean(),
+  })
+  .superRefine(validateDiscountBelowPrice);
+
+export type UpdateVariantFormValues = z.infer<typeof updateVariantSchema>;
+
+export const createVariantSchema = z
+  .object({
+    sku: z.string().trim().min(2, "SKU must be at least 2 characters."),
+    ...variantBaseFields,
+  })
+  .superRefine(validateDiscountBelowPrice);
+
+export type CreateVariantFormValues = z.infer<typeof createVariantSchema>;
 
 export const couponSchema = z.object({
   code: z.string().trim().min(3, "Coupon code must be at least 3 characters."),
